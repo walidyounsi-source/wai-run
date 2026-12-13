@@ -22,10 +22,16 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
  for box in field('days').all(): box.check()
  click('Actualiser le plan')
  p.wait_for_timeout(300)
- click('Exporter ICS') if False else click('Rappels calendrier')
+ p.wait_for_selector('.figure')
+ click('Pause animation')
+ click('Animer')
+ p.get_by_label('Bibliothèque').select_option('5')
+ assert 'Squat' in p.locator('.guide b').inner_text()
+ click('Rappels calendrier')
  with p.expect_download() as dl: click('Exporter ICS')
  assert 'BEGIN:VEVENT' in dl.value.path().read_text()
  click('Aujourd’hui')
+ p.screenshot(path='/tmp/private.png')
  click('Voir la séance')
  with p.expect_download() as dl:click('Exporter FIT')
  assert dl.value.path().read_bytes()[8:12]==b'.FIT'
@@ -38,6 +44,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
  click('Importer FIT, GPX ou TCX')
  xml=b'<gpx><trk><type>running</type><trkseg><trkpt lat="0" lon="0"><time>2023-01-01T10:00:00Z</time></trkpt><trkpt lat="0" lon="0.01"><time>2023-01-01T10:06:00Z</time></trkpt></trkseg></trk></gpx>'
  tcx=b'<TrainingCenterDatabase><Activities><Activity Sport="Running"><Id>2022-01-01T10:00:00Z</Id><Lap><TotalTimeSeconds>1200</TotalTimeSeconds><DistanceMeters>4000</DistanceMeters></Lap></Activity></Activities></TrainingCenterDatabase>'
+ p.once('dialog',lambda dialog:dialog.accept())
  p.locator('input[type=file]').set_input_files([dict(name=n,mimeType='text/xml',buffer=v) for n,v in [('a.gpx',xml),('b.gpx',xml),('c.tcx',tcx)]])
  p.get_by_text('2 ajout(s), 1 doublon(s)').wait_for()
  click('Parcours')

@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import {Reminder} from "./Reminder"
+import { Reminder } from "./Reminder";
 import { useState, useEffect, useRef, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { get, set, del } from "idb-keyval";
@@ -46,12 +46,22 @@ const long = (s: string) =>
     day: "numeric",
     month: "long",
   });
-import {defaults,coach,duplicate,running,type Run,type State,type Slot} from './sport'
-import {Calendar,Stats,Importer} from './Modules'
-import {Guide} from './Guide'
-import {Routes} from './Routes'
-import {backup,Restore} from './Backup'
-const empty = {...defaults,
+import { Brief } from "./Modules";
+import {
+  defaults,
+  coach,
+  duplicate,
+  running,
+  type Run,
+  type State,
+  type Slot,
+} from "./sport";
+import { Calendar, Stats, Importer } from "./Modules";
+import { Guide } from "./Guide";
+import { Routes } from "./Routes";
+import { backup, Restore } from "./Backup";
+const empty = {
+  ...defaults,
   name: "",
   race: "",
   goal: "",
@@ -65,7 +75,7 @@ const empty = {...defaults,
   runs: [] as Run[],
   plan: { day: "", title: "", minutes: 0 },
 };
-const demo:typeof empty = {
+const demo: typeof empty = {
   ...empty,
   name: "Alex",
   race: "Semi de Paris",
@@ -91,6 +101,7 @@ const fields = {
 };
 const feelings = ["En forme", "Fatigue", "Douleur"];
 function App() {
+  const [notice, notify] = useState("");
   const [page, go] = useState(0),
     [data, update] = useState(demo),
     [modal, show] = useState(""),
@@ -167,7 +178,7 @@ function App() {
         if (!record) await set("user", await seal(next, key, salt));
         vault.current = { key, salt };
         found(true);
-        update({...empty,...next});
+        update({ ...empty, ...next });
         go(0);
       } else if (modal === "Supprimer mon profil") {
         await del("user");
@@ -175,14 +186,24 @@ function App() {
         lock();
       } else {
         let next = { ...data };
-        if (modal === "Mes sensations")
-          {
- next.feel = { ...data.feel, [today]: values.feel };
- next.checks={...data.checks,[today]:[values.sleep,values.hrv,values.fatigue,values.notes]}
- if(values.feel==='Douleur'){next.painNow=true;next.painSince=today;next.cleared=false}
- else if(values.reset)next.painNow=false
- }
-        else if (modal === "Planifier une séance")
+        if (modal === "Mes sensations") {
+          next.feel = { ...data.feel, [today]: values.feel };
+          next.checks = {
+            ...data.checks,
+            [today]: [
+              values.sleep,
+              values.hrv,
+              values.fatigue,
+              values.notes,
+              values.resting,
+            ],
+          };
+          if (values.feel === "Douleur") {
+            next.painNow = true;
+            next.painSince = today;
+            next.cleared = false;
+          } else if (values.reset) next.painNow = false;
+        } else if (modal === "Planifier une séance")
           next.plan = {
             day: values.day,
             title: values.title,
@@ -190,14 +211,14 @@ function App() {
           };
         else if (modal === "Ajouter une sortie") {
           const run = { day: values.day, km: +values.km, min: +values.min };
-          if (data.runs.some((r) => duplicate(r,run)))
+          if (data.runs.some((r) => duplicate(r, run)))
             return fail("Sortie déjà enregistrée.");
           next.runs = [run, ...data.runs].sort((a, b) =>
             b.day.localeCompare(a.day),
           );
         } else next = { ...data, ...values };
         await set("user", await seal(next, session.key, session.salt));
-        update({...empty,...next});
+        update({ ...empty, ...next });
       }
       show("");
     } catch {
@@ -206,22 +227,35 @@ function App() {
       wait(false);
     }
   }
-  async function save(patch:Partial<State>){
- const session=vault.current
- if(!session||busy)return
- wait(true)
- try{
- const next={...data,...patch}
- const sealed=await seal(next,session.key,session.salt)
- if(session!==vault.current)return
- await set("user",sealed)
- if(session===vault.current)update(next)
- }catch{alert("Échec de sauvegarde. Vérifiez le stockage.")}finally{wait(false)}
- }
- const props={d:data,today,save,feedback:()=>edit('Mes sensations')}
- const { runs, race, goal } = data;
- const plan:Slot=sample?data.plan:coach(data,today,1)[0]
- 
+  async function save(patch: Partial<State>) {
+    const session = vault.current;
+    if (!session || busy) return;
+    wait(true);
+    try {
+      const next = { ...data, ...patch };
+      const sealed = await seal(next, session.key, session.salt);
+      if (session !== vault.current) return;
+      await set("user", sealed);
+      if (session === vault.current) {
+        update(next);
+        notify("Modifications enregistrées");
+        setTimeout(() => notify(""), 2200);
+      }
+    } catch {
+      alert("Échec de sauvegarde. Vérifiez le stockage.");
+    } finally {
+      wait(false);
+    }
+  }
+  const props = {
+    d: data,
+    today,
+    save,
+    feedback: () => edit("Mes sensations"),
+  };
+  const { runs, race, goal } = data;
+  const plan: Slot = sample ? data.plan : coach(data, today, 1)[0];
+
   const feel = data.feel[today],
     rest = data.painNow || (feel && feel !== feelings[0]);
   const days = Array.from({ length: 7 }, (_, i) => shift(i - 6));
@@ -230,13 +264,16 @@ function App() {
   );
   const total = distances.reduce((a, b) => a + b, 0);
   const title = exists ? "Déverrouiller" : "Créer mon profil";
-  const recovery = rest
-    ? "Récupération recommandée"
-    : feel
-      ? "Ressenti favorable"
-      : sample
-        ? "Conditions favorables"
-        : "Données insuffisantes";
+  const recovery =
+    !sample && feel && !plan.minutes && !rest
+      ? "Prudence · repos"
+      : rest
+        ? "Récupération recommandée"
+        : feel
+          ? "Ressenti favorable"
+          : sample
+            ? "Conditions favorables"
+            : "Données insuffisantes";
   const planned = plan.day >= today;
   const training = (
     <section className="hero">
@@ -249,7 +286,7 @@ function App() {
         {planned ? (
           <>
             <Clock3 />
-            {plan.minutes?plan.minutes+" min":"Récupération"}{" "}
+            {plan.minutes ? plan.minutes + " min" : "Récupération"}{" "}
             {sample && (
               <>
                 <i /> <HeartPulse /> Zone 2
@@ -264,16 +301,25 @@ function App() {
         <button
           className="primary"
           onClick={() =>
-            !sample&&!plan.minutes?props.feedback():edit(planned ? "Séance du jour" : "Planifier une séance")
+            !sample && !plan.minutes
+              ? props.feedback()
+              : edit(planned ? "Séance du jour" : "Planifier une séance")
           }
         >
-          {!sample&&!plan.minutes?"Faire le bilan":planned ? "Voir la séance" : "Planifier"} <ArrowRight />
+          {!sample && !plan.minutes
+            ? "Faire le bilan"
+            : planned
+              ? "Voir la séance"
+              : "Planifier"}{" "}
+          <ArrowRight />
         </button>
         {planned && (
           <button
             className="round"
             aria-label="Modifier ou reporter"
-            onClick={() => sample?edit("Planifier une séance"):(show(""),go(1))}
+            onClick={() =>
+              sample ? edit("Planifier une séance") : (show(""), go(1))
+            }
           >
             <Ellipsis />
           </button>
@@ -283,10 +329,12 @@ function App() {
   );
   const history = (
     <section>
-      <h3>Historique des sorties</h3>{!sample&&<Importer {...props}/>}
+      <h3>Historique des sorties</h3>
+      {!sample && <Importer {...props} />}
       {runs.map((r, i) => (
         <p key={i}>
-          {long(r.day)} · {r.sport} {+r.km.toFixed(2)} km · {+r.min.toFixed(2)} min · {r.km?pace(r.km,r.min)+" /km":"—"}
+          {long(r.day)} · {r.sport} {+r.km.toFixed(2)} km · {+r.min.toFixed(2)}{" "}
+          min · {r.km ? pace(r.km, r.min) + " /km" : "—"}
         </p>
       ))}
       <button className="secondary" onClick={() => edit("Ajouter une sortie")}>
@@ -338,7 +386,16 @@ function App() {
         <Watch />
         Garmin Connect · Non connecté
       </button>
-      {sample?<Restore/>:<><Reminder/><button className="secondary" onClick={backup}>Sauvegarde chiffrée</button></>}
+      {sample ? (
+        <Restore />
+      ) : (
+        <>
+          <Reminder />
+          <button className="secondary" onClick={backup}>
+            Sauvegarde chiffrée
+          </button>
+        </>
+      )}
       {!sample && (
         <>
           <button className="secondary" onClick={lock}>
@@ -401,6 +458,11 @@ function App() {
         </div>
       </header>
       <main className="wrap">
+        {notice && (
+          <div className="toast" role="status">
+            {notice}
+          </div>
+        )}
         {offline && <p>Hors connexion</p>}
         <div className="intro">
           <div>
@@ -423,7 +485,10 @@ function App() {
         <div className="gridbox">
           {page === 0 ? (
             <>
-              <div>{training}{!sample&&<p>{plan.why}</p>}</div>
+              <div>
+                {training}
+                {!sample && <p>{plan.why}</p>}
+              </div>
               <section className="recovery">
                 <h3>
                   <Activity />
@@ -484,13 +549,24 @@ function App() {
             </>
           ) : page === 1 ? (
             <>
-              {sample?training:<Calendar {...props}/>}
- {history}
- </>
- ):page===2?(sample?<section><button onClick={()=>edit(title)}>Ouvrir mon profil pour accéder aux parcours</button></section>:<Routes {...props}/>):page===3?(<>
- {chart}
- {!sample&&<Stats {...props}/>}
-               {history}
+              {sample ? training : <Calendar {...props} />}
+              {history}
+            </>
+          ) : page === 2 ? (
+            sample ? (
+              <section>
+                <button onClick={() => edit(title)}>
+                  Ouvrir mon profil pour accéder aux parcours
+                </button>
+              </section>
+            ) : (
+              <Routes {...props} />
+            )
+          ) : page === 3 ? (
+            <>
+              {chart}
+              {!sample && <Stats {...props} />}
+              {history}
             </>
           ) : (
             profile
@@ -518,7 +594,8 @@ function App() {
         ) : modal === "Séance du jour" ? (
           <>
             <p>
-              {plan.title} · {plan.minutes?plan.minutes+" min":"Récupération"}
+              {plan.title} ·{" "}
+              {plan.minutes ? plan.minutes + " min" : "Récupération"}
             </p>
             <p>
               {sample
@@ -527,10 +604,17 @@ function App() {
                   ? "Fatigue ou douleur déclarée. Privilégiez le repos."
                   : plan.why}
             </p>
-            {!sample&&plan.minutes>0&&<Guide slot={plan} feedback={props.feedback}/>}
+            {!sample && plan.minutes > 0 && (
+              <>
+                <Brief {...props} slot={plan} />
+                <Guide slot={plan} feedback={props.feedback} />
+              </>
+            )}
             <button
               className="secondary"
-              onClick={() => sample?edit("Planifier une séance"):(show(""),go(1))}
+              onClick={() =>
+                sample ? edit("Planifier une séance") : (show(""), go(1))
+              }
             >
               Modifier ou reporter
             </button>
@@ -577,7 +661,7 @@ function App() {
                           ? "number"
                           : "text"
                     }
-                    min={k === "goal" ? today : 1}
+                    min={k === "goal" ? undefined : 1}
                     step="any"
                   />
                 </label>
@@ -600,9 +684,34 @@ function App() {
                   {feelings.map((f) => (
                     <option key={f}>{f}</option>
                   ))}
-</select>
- {['sleep','hrv','fatigue','notes'].map((k,i)=><label key={k}>{['Sommeil (h)','VFC (ms)','Fatigue sur 10','Douleur, localisation ou ressenti'][i]}<input name={k} defaultValue={data.checks[today]?.[i]} type={i===3?'text':'number'} step="any" min="0" max={[24,500,10][i]}/></label>)}
- {data.painNow&&<label><input name="reset" type="checkbox"/> Douleur résolue après avis professionnel</label>}
+                </select>
+                {["sleep", "hrv", "fatigue", "notes", "resting"].map((k, i) => (
+                  <label key={k}>
+                    {
+                      [
+                        "Sommeil (h)",
+                        "VFC (ms)",
+                        "Fatigue sur 10",
+                        "Douleur, localisation ou ressenti",
+                        "FC au repos (bpm)",
+                      ][i]
+                    }
+                    <input
+                      name={k}
+                      defaultValue={data.checks[today]?.[i]}
+                      type={i === 3 ? "text" : "number"}
+                      step="any"
+                      min="0"
+                      max={[24, 500, 10, undefined, 240][i]}
+                    />
+                  </label>
+                ))}
+                {data.painNow && (
+                  <label>
+                    <input name="reset" type="checkbox" /> Douleur résolue après
+                    avis professionnel
+                  </label>
+                )}
               </>
             ) : modal === "Supprimer mon profil" ? (
               <p>Effacer définitivement toutes les données locales ?</p>
