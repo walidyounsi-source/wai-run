@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import {Reminder} from "./Reminder"
 import { useState, useEffect, useRef, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { get, set, del } from "idb-keyval";
@@ -337,7 +338,7 @@ function App() {
         <Watch />
         Garmin Connect · Non connecté
       </button>
-      {sample?<Restore/>:<button className="secondary" onClick={backup}>Sauvegarde chiffrée</button>}
+      {sample?<Restore/>:<><Reminder/><button className="secondary" onClick={backup}>Sauvegarde chiffrée</button></>}
       {!sample && (
         <>
           <button className="secondary" onClick={lock}>
