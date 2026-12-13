@@ -8,8 +8,15 @@ export default async function gate(req, context) {
     "Content-Security-Policy":
       "default-src 'none'; form-action 'self'; frame-ancestors 'none'",
   };
-  if (!secret || secret.length < 32)
-    return new Response("Accès privé à configurer", { status: 503, headers });
+  if (!secret || secret.length < 32) {
+    const reason = !secret
+      ? "WAI_ACCESS est absent ou vide pour ce déploiement. Ajoutez la variable dans Netlify avec le contexte Production et la portée Functions ou All scopes."
+      : "La valeur de WAI_ACCESS est trop courte. Enregistrez un secret aléatoire d’au moins 32 caractères dans Netlify.";
+    return new Response(
+      `<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Accès privé à configurer</title><h1>Accès privé à configurer</h1><p>${reason}</p><p>Lancez ensuite un nouveau déploiement de production et attendez sa publication.</p></html>`,
+      { status: 503, headers },
+    );
+  }
   if (await authorized(req, secret)) return context.next();
   if (url.pathname !== "/")
     return new Response("Accès privé", { status: 401, headers });

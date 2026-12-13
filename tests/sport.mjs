@@ -95,7 +95,16 @@ test("Accès privé obligatoire, cookie signé, refus des accès API directs", a
   const url = "https://example.org/";
   const req = new Request(url);
   global.Netlify = { env: { get: () => "" } };
-  assert.equal((await gate(req, {})).status, 503);
+  const missing = await gate(req, {});
+  assert.equal(missing.status, 503);
+  assert.match(await missing.text(), /WAI_ACCESS est absent ou vide/);
+  const shortSecret = "synthetic-short-secret";
+  global.Netlify.env.get = () => shortSecret;
+  const invalid = await gate(req, {});
+  assert.equal(invalid.status, 503);
+  const invalidPage = await invalid.text();
+  assert.match(invalidPage, /WAI_ACCESS est trop courte/);
+  assert.ok(!invalidPage.includes(shortSecret));
   const secret = crypto.randomUUID();
   global.Netlify.env.get = () => secret;
   const response = await gate(

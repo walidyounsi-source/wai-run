@@ -10,6 +10,12 @@ Aucune URL n’est provisionnée par le code. Le compte doit permettre Edge Func
 6. Attendre la réussite. Vérifier dans le panneau que la fonction Edge private et les fonctions services et reminder sont présentes. Copier l’adresse HTTPS donnée par Netlify. Vérifier le certificat et la redirection HTTP vers HTTPS.
 7. Avant toute donnée réelle, en navigation privée, vérifier que la racine ne montre que le formulaire d’accès, que /index.html et /manifest.webmanifest refusent l’accès et qu’un mauvais code ne permet pas d’entrer. Si l’application apparaît directement, mettre le site hors ligne et contrôler la configuration Edge. Après le bon code, vérifier les cinq onglets. La session serveur expire après sept jours.
 
+## Si « Accès privé à configurer » reste affiché
+
+- **Absent ou vide**. Dans les variables du projet qui sert l’URL, ouvrir `WAI_ACCESS` et vérifier qu’une valeur est enregistrée pour **Production** et que la portée inclut **Functions**. Une valeur limitée aux builds ou aux aperçus ne suffit pas. Respecter les majuscules et le tiret bas.
+- **Trop court**. Générer et enregistrer un nouveau secret aléatoire d’au moins 32 caractères. La page n’affiche jamais sa valeur.
+- Après la correction, lancer **Deploys → Trigger deploy → Deploy site**. Vérifier que ce déploiement est **Published** pour la production et qu’il est postérieur à l’enregistrement de la variable. Ouvrir ensuite l’URL principale en navigation privée. La page attendue affiche le champ **Accès privé Netlify**.
+
 ## Sur l’iPhone
 
 1. Ouvrir cette adresse dans Safari et saisir le code privé. Toucher Partager, puis Sur l’écran d’accueil et Ajouter. Activer « Ouvrir comme app web » si proposé.
