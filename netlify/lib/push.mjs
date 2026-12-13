@@ -1,4 +1,5 @@
 import { getStore } from "@netlify/blobs";
+import { serverSecret } from "./access.mjs";
 export function validReminder({ subscription, hour, days }) {
   try {
     const u = new URL(subscription.endpoint);
@@ -23,9 +24,13 @@ export function validReminder({ subscription, hour, days }) {
 export async function store(value) {
   const db = getStore("wai-push");
   if (value === null) return db.delete("settings");
+  const saved = value ? null : await db.get("settings", { type: "json" });
+  if (!value && !saved) return;
+  const secret = await serverSecret(process.env.WAI_ACCESS);
+  if (!secret) throw new Error("Missing server key");
   const raw = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode("push:" + process.env.WAI_ACCESS),
+    new TextEncoder().encode("push:" + secret),
   );
   const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, [
     "encrypt",
@@ -43,8 +48,6 @@ export async function store(value) {
       body: [...new Uint8Array(body)],
     });
   }
-  const saved = await db.get("settings", { type: "json" });
-  if (!saved) return;
   return JSON.parse(
     new TextDecoder().decode(
       await crypto.subtle.decrypt(

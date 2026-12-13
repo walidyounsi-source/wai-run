@@ -103,7 +103,7 @@ test("Accès privé obligatoire, cookie signé, refus des accès API directs", a
   const invalid = await gate(req, {});
   assert.equal(invalid.status, 503);
   const invalidPage = await invalid.text();
-  assert.match(invalidPage, /WAI_ACCESS est trop courte/);
+  assert.match(invalidPage, /un code de 6 lettres ou chiffres/);
   assert.ok(!invalidPage.includes(shortSecret));
   const secret = crypto.randomUUID();
   global.Netlify.env.get = () => secret;
