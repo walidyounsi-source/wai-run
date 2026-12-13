@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   trends,
+  bestEffort,
   distance,
   activity,
   add,
@@ -18,7 +19,7 @@ import { pace } from "./vault";
 export type Props = {
   d: State;
   today: string;
-  save: (patch: Partial<State>) => Promise<void>;
+  save: (patch: Partial<State>) => Promise<boolean>;
   feedback: () => void;
 };
 const fmt = (n: number) => Number(n.toFixed(2)).toLocaleString("fr-FR");
@@ -357,7 +358,12 @@ export function Importer({ d, save }: Props) {
             )
           )
             return;
-          await save({ runs: runs.sort((a, b) => b.day.localeCompare(a.day)) });
+          if (
+            !(await save({
+              runs: runs.sort((a, b) => b.day.localeCompare(a.day)),
+            }))
+          )
+            return;
           set(
             runs.length -
               d.runs.length +
@@ -472,6 +478,27 @@ export function Stats({ d, today, save }: Props) {
       >
         Exporter les activités et GPS en clair
       </button>
+      <details>
+        <summary>Meilleurs efforts chronométrés</summary>
+        <small>
+          Estimations par interpolation des relevés de distance. Temps écoulé,
+          pauses comprises.
+        </small>
+        {[400, 1000, 5000, 10000, 21097.5].map((m) => {
+          const best = runs
+            .map((r) => ({ day: r.day, time: bestEffort(r.samples || [], m) }))
+            .filter((x) => x.time !== null)
+            .sort((a, b) => a.time! - b.time!)[0];
+          return (
+            <p key={m}>
+              {fmt(m)} m ·{" "}
+              {best
+                ? pace(1, best.time! / 60) + " le " + label(best.day)
+                : "Relevés insuffisants"}
+            </p>
+          );
+        })}
+      </details>
       <h3>Comparer deux activités</h3>
       {[first, second].map((index, i) => {
         const r = d.runs[index];

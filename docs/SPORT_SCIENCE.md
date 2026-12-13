@@ -1,2 +1,7 @@
 # Calculs
 L’allure moyenne divise les minutes déclarées multipliées par 60 par les kilomètres, puis arrondit à la seconde. Exemple fictif de 5 km en 25 minutes donnant 5 min/km. Aucune correction de pente ou de pause. Aucun modèle physiologique validé ou score clinique. Avant d’ajouter des modèles, documenter publications, population étudiée, limites et incertitude.
+
+- Volume par fenêtres glissantes de 7, 14, 28 et 42 jours. Le bilan mensuel part du premier jour du mois. La charge en unités arbitraires additionne durée en minutes × effort déclaré sur 10 (principe session-RPE, Foster et al., 2001). Si une valeur manque le bilan reste incomplet.
+- Zones indicatives de FC séparées à 60, 70, 80 et 90 % de la FC maximale saisie. Puissance séparée à 55, 75, 90, 105 et 120 % de la référence. Somme du temps entre mesures positives, sans combler les interruptions supérieures à 15 secondes. Ne reproduit pas les zones personnalisées de la montre.
+- Efforts estimés à partir des distances cumulées par échantillon, en interpolant le départ et en conservant les arrivées mesurées. Rupture après 30 secondes sans relevé ou réinitialisation de la distance. Pas de record officiel.
+- Modèle empirique de Riegel (1981) appliqué à une sortie sélectionnée de 3 km ou plus. Temps sur 10 km = temps observé × (10 / distance observée en km) puissance 1,06. Suppose un effort maximal et des conditions comparables. Inadapté à la course/marche et à une reprise. La projection ne pilote pas le programme.

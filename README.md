@@ -1,10 +1,19 @@
 # WAi RUN
-Première version locale en français. Aucune inscription externe. Le dépôt était vide à l’audit initial, sans code, CI ou historique à migrer.
 
-1. Dans le terminal Codex, ouvrir le dossier avec `cd /workspace/wai-run`.
-2. Avec Node 24, lancer `npm ci --cache /tmp/npm`, puis `npm run build` et `npm start`.
-3. Ouvrir l’aperçu du port 4173. « Mode démo » affiche des exemples fictifs. Toucher ce bouton pour créer son profil local avec une phrase secrète unique. Après rechargement, toucher le même bouton pour déverrouiller.
-4. Dans Profil, modifier ses références et son objectif. Dans Entraînement, planifier une séance ou ajouter une sortie. Dans Progression, consulter le volume.
-5. Pour installer sur iPhone, lire [Installation](docs/DEPLOYMENT.md) avant de saisir des données. Consulter les [limites](docs/SECURITY.md) et la [feuille de route](docs/ROADMAP.md).
+Application personnelle de course en français. Cinq onglets, coffre chiffré sur l’appareil, séances guidées, imports et calendrier. La connexion automatique Garmin reste indisponible. Ne pas saisir de données privées dans un environnement de test partagé.
 
-Pour développer, utiliser `npm run dev` sans service worker. Tester la version compilée pour le hors connexion.
+**Commencer** · [Installer sur iPhone via Netlify](docs/DEPLOYMENT.md) · [Garmin et fichiers](docs/GARMIN_SETUP.md) · [Rappels](docs/NOTIFICATIONS.md) · [Protection et sauvegarde](docs/SECURITY.md) · [État des fonctions et limites](docs/ROADMAP.md).
+
+## Première utilisation
+
+1. Depuis l’icône installée, toucher **Mode démo**. Alex et toutes les mesures de ce mode sont fictifs. Créer un coffre avec un mot de passe unique. Après rechargement, toucher le même bouton pour déverrouiller.
+2. **Profil** → Modifier le profil. Saisir ses références et son objectif en minutes. Les données personnelles ne sont pas préchargées dans le code. **Entraînement** → Coach et disponibilités. Choisir les jours, le plafond de durée et les références encore valables. Conserver la reprise tant que nécessaire. Les notes ne sont pas interprétées.
+3. **Aujourd’hui** → Mes sensations. Signaler toute douleur avec le choix Douleur, même si elle est également décrite dans les notes. Ne pas valider une reprise sans avis adapté. Lire la justification avant la séance. Si proposée, toucher Voir la séance puis Démarrer. Laisser l’écran actif et utiliser la montre pour l’enregistrement.
+4. **Entraînement** → Calendrier. Choisir la période et le jour, modifier la réservation et enregistrer. Un nouveau calcul peut suspendre une réservation par prudence. Les jours futurs sont provisoires. Exporter le calendrier pour des alarmes indépendantes du site.
+5. **Progression** → Historique → Importer. Sélectionner les fichiers, confirmer puis vérifier le sport et les unités. Dans Comparer, ouvrir Zones, tours et équipement pour ajouter chaussures et effort perçu. Ne pas ressaisir une sortie qui sera importée.
+6. **Parcours** → Importer GPX. Enregistrer sous un nom. Le fond de carte et le routage sont facultatifs. Lire [Cartographie](docs/MAPPING.md).
+7. **Profil** → Sauvegarde chiffrée. Conserver une copie à part et renouveler après chaque changement important. Vérifier la restauration avant d’effacer un appareil.
+
+## Développement
+
+Le dépôt initial était vide. Avec Node 24, depuis la racine, exécuter `npm ci`, `npm test`, `npm run build` et `npm start`. Port 4173. Dans Codex, utiliser `npm ci --cache /tmp/npm`. Le serveur local n’applique pas le contrôle Netlify. Ne pas l’exposer à Internet. Pour modifier le frontend, `npm run dev` sans service worker. [Tests](docs/TESTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Coûts](docs/COSTS.md).

@@ -2,7 +2,7 @@
 import { Reminder } from "./Reminder";
 import { useState, useEffect, useRef, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
-import { get, set, del } from "idb-keyval";
+import { get, update as atomic, del } from "idb-keyval";
 import {
   Activity,
   CalendarDays,
@@ -113,6 +113,7 @@ function App() {
     [today, tick] = useState(date());
   const vault = useRef<{
     key: CryptoKey;
+    revision: string;
     salt: Uint8Array<ArrayBuffer>;
   } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -132,14 +133,32 @@ function App() {
       off(!navigator.onLine);
       tick(date());
     };
-    const timer = setInterval(refresh, 30000);
+    let idle = Date.now();
+    const reset = () => {
+      idle = Date.now();
+    };
+    window.addEventListener("pointerdown", reset);
+    window.addEventListener("keydown", reset);
+    const timer = setInterval(() => {
+      refresh();
+      if (
+        vault.current &&
+        !document.querySelector("[data-guiding=true]") &&
+        Date.now() - idle > 900000
+      )
+        lock();
+    }, 30000);
     window.ononline = window.onoffline = refresh;
     let hidden = 0;
     document.onvisibilitychange = () => {
       if (document.hidden) hidden = Date.now();
       else if (Date.now() - hidden > 300000 && hidden) lock();
     };
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("pointerdown", reset);
+      window.removeEventListener("keydown", reset);
+    };
   }, []);
   useEffect(() => {
     fail("");
@@ -155,6 +174,17 @@ function App() {
         : title,
     );
   }
+  async function persist(
+    value: Awaited<ReturnType<typeof seal>>,
+    revision?: string,
+  ) {
+    await atomic<Awaited<ReturnType<typeof seal>>>("user", (current) => {
+      if ((current ? String(current.iv) : undefined) !== revision)
+        throw Error("Conflit");
+      return value;
+    });
+    return String(value.iv);
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const values = Object.fromEntries(new FormData(e.currentTarget)) as Record<
@@ -166,7 +196,7 @@ function App() {
     try {
       const record = await get("user");
       const session = vault.current;
-      if (session && (!record || String(session.salt) !== String(record.salt)))
+      if (session && (!record || session.revision !== String(record.iv)))
         throw Error();
       if (!session) {
         if (exists === undefined || !!record !== exists) throw Error();
@@ -175,8 +205,10 @@ function App() {
         const next = record
           ? await open(record, key)
           : { ...empty, name: values.name.trim() };
-        if (!record) await set("user", await seal(next, key, salt));
-        vault.current = { key, salt };
+        const revision = record
+          ? String(record.iv)
+          : await persist(await seal(next, key, salt));
+        vault.current = { key, salt, revision };
         found(true);
         update({ ...empty, ...next });
         go(0);
@@ -217,7 +249,11 @@ function App() {
             b.day.localeCompare(a.day),
           );
         } else next = { ...data, ...values };
-        await set("user", await seal(next, session.key, session.salt));
+        session.revision = await persist(
+          await seal(next, session.key, session.salt),
+          session.revision,
+        );
+        if (session !== vault.current) return;
         update({ ...empty, ...next });
       }
       show("");
@@ -229,20 +265,24 @@ function App() {
   }
   async function save(patch: Partial<State>) {
     const session = vault.current;
-    if (!session || busy) return;
+    if (!session || busy) return false;
     wait(true);
     try {
       const next = { ...data, ...patch };
       const sealed = await seal(next, session.key, session.salt);
-      if (session !== vault.current) return;
-      await set("user", sealed);
+      if (session !== vault.current) return false;
+      session.revision = await persist(sealed, session.revision);
       if (session === vault.current) {
         update(next);
         notify("Modifications enregistrées");
         setTimeout(() => notify(""), 2200);
       }
+      return session === vault.current;
     } catch {
-      alert("Échec de sauvegarde. Vérifiez le stockage.");
+      alert(
+        "Échec de sauvegarde. Vérifiez le stockage ou rechargez après modification dans un autre onglet.",
+      );
+      return false;
     } finally {
       wait(false);
     }
@@ -607,7 +647,11 @@ function App() {
             {!sample && plan.minutes > 0 && (
               <>
                 <Brief {...props} slot={plan} />
-                <Guide slot={plan} feedback={props.feedback} />
+                <Guide
+                  slot={plan}
+                  feedback={props.feedback}
+                  returning={data.returning}
+                />
               </>
             )}
             <button

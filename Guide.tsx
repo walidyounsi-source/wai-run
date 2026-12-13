@@ -237,11 +237,13 @@ export function Guide({
   feedback,
   library = false,
   restricted = false,
+  returning = false,
 }: {
   slot: Slot;
   feedback: () => void;
   library?: boolean;
   restricted?: boolean;
+  returning?: boolean;
 }) {
   const [kind, choose] = useState(
     library
@@ -250,7 +252,9 @@ export function Guide({
         ? "Renforcement"
         : "Séance",
   );
-  const [duration, durationSet] = useState(5);
+  const [duration, durationSet] = useState(
+    !library && slot.title === "Renforcement" ? slot.minutes : 5,
+  );
   const [voice, speak] = useState(false);
   const [elapsed, time] = useState(0),
     [running, run] = useState(false);
@@ -260,8 +264,12 @@ export function Guide({
     kind === "Renforcement"
       ? [5, 7, 9, 15, 17]
       : kind === "Retour au calme"
-        ? [11, 12, 13, 14, 13]
-        : [0, 1, 12, 2, 7];
+        ? returning
+          ? [11, 13, 11, 13, 11]
+          : [11, 12, 13, 14, 13]
+        : returning
+          ? [13, 11, 13, 11, 13]
+          : [0, 1, 12, 2, 7];
   const steps =
     kind === "Séance"
       ? stages(slot)
@@ -313,7 +321,7 @@ export function Guide({
     [],
   );
   return (
-    <div className="guide">
+    <div className="guide" data-guiding={running}>
       {!active && (
         <>
           <select
@@ -326,7 +334,7 @@ export function Guide({
           >
             {!library && <option>Séance</option>}
             <option>Échauffement</option>
-            <option>Renforcement</option>
+            {!returning && <option>Renforcement</option>}
             <option>Retour au calme</option>
           </select>
           {kind !== "Séance" ? (

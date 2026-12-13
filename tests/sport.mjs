@@ -144,3 +144,60 @@ test("Le seuil ou la FC de repos déclenche la prudence", () => {
   );
   assert.equal(coach({ ...state, checks }, day, 1)[0].minutes, 0);
 });
+import { bestEffort } from "../sport.ts";
+test("Effort interpolé et rupture de signal", () => {
+  const pts = [
+    [0, 0, 0, 0],
+    [10, 0, 0, 50],
+    [18, 0, 0, 100],
+    [26, 0, 0, 150],
+  ];
+  assert.equal(bestEffort(pts, 100), 16);
+  assert.equal(bestEffort(pts, 75), 12);
+  assert.equal(bestEffort([...pts, [90, 0, 0, 220]], 200), null);
+});
+test("La passerelle refuse les requêtes intersites et limite les destinations de routage", async () => {
+  const secret = crypto.randomUUID();
+  const { token } = await import("../netlify/lib/access.mjs");
+  const cookie = "__Host-wai=" + (await token(secret, Date.now() + 60000));
+  const before = global.fetch;
+  const old = process.env.WAI_ACCESS,
+    prev = process.env.ORS_KEY;
+  try {
+    process.env.WAI_ACCESS = secret;
+    process.env.ORS_KEY = "fixture";
+    global.fetch = async (url) => {
+      assert.equal(
+        url,
+        "https://api.openrouteservice.org/v2/directions/foot-walking/geojson",
+      );
+      return Response.json({ features: [] });
+    };
+    const request = (origin) =>
+      new Request("https://example.org/api/route", {
+        method: "POST",
+        headers: { cookie, origin, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          coordinates: [
+            [0, 0],
+            [0, 1],
+          ],
+        }),
+      });
+    const context = { params: { action: "route" } };
+    assert.equal(
+      (await handle(request("https://other.example"), context)).status,
+      403,
+    );
+    assert.equal(
+      (await handle(request("https://example.org"), context)).status,
+      200,
+    );
+  } finally {
+    global.fetch = before;
+    if (old === undefined) delete process.env.WAI_ACCESS;
+    else process.env.WAI_ACCESS = old;
+    if (prev === undefined) delete process.env.ORS_KEY;
+    else process.env.ORS_KEY = prev;
+  }
+});

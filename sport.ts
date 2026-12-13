@@ -74,7 +74,8 @@ export function parseXML(xml: string) {
   if (
     all(doc, "parsererror").length ||
     all(doc, "Activity").length > 1 ||
-    all(doc, "trk").length > 1
+    all(doc, "trk").length > 1 ||
+    all(doc, "trkseg").length > 1
   )
     throw Error();
   const tcx = all(doc, "Activity")[0];
@@ -100,6 +101,7 @@ export function parseXML(xml: string) {
       Date.parse(read(p, tcx ? "Time" : "time")) / 1000,
       Number(read(p, tcx ? "Value" : "hr")),
       Number(read(p, tcx ? "Watts" : "power")),
+      Number(read(p, "DistanceMeters") || NaN),
     ])
     .filter((p) => Number.isFinite(p[0]));
   const laps = all(doc, "Lap").map((l) => [
@@ -110,6 +112,12 @@ export function parseXML(xml: string) {
     samples[0]?.[0] * 1000 || Date.parse(tcx ? read(tcx, "Id") : "");
   return {
     track,
+    hr: samples.some((s) => s[1] > 0)
+      ? Math.round(
+          sum(samples.filter((s) => s[1] > 0).map((s) => s[1])) /
+            samples.filter((s) => s[1] > 0).length,
+        )
+      : undefined,
     samples,
     start,
     laps,
@@ -152,6 +160,7 @@ export function fit(buffer: ArrayBuffer) {
       Number(r.timestamp) / 1000,
       r.heartRate || 0,
       r.power || 0,
+      r.distance ?? NaN,
     ]),
     laps: (m.lapMesgs || []).map((l) => [
       Number(l.totalDistance) / 1000,
@@ -406,4 +415,33 @@ export function strain(d: State, day: string) {
   )
     flags.push("activité soutenue récente");
   return flags;
+}
+// Minimum elapsed time over a measured distance, with interpolation only
+// between adjacent samples. Discontinuities split the effort.
+export function bestEffort(samples: number[][], meters: number) {
+  let left = 0,
+    best = Infinity;
+  for (let i = 1; i < samples.length; i++) {
+    const [t, , , m] = samples[i],
+      prev = samples[i - 1];
+    if (
+      !Number.isFinite(t) ||
+      !Number.isFinite(m) ||
+      !Number.isFinite(prev[3]) ||
+      !Number.isFinite(prev[0]) ||
+      m < prev[3] ||
+      t <= prev[0] ||
+      t - prev[0] > 30
+    ) {
+      left = i;
+      continue;
+    }
+    if (m - samples[left][3] < meters) continue;
+    while (left + 1 < i && samples[left + 1][3] <= m - meters) left++;
+    const [a, , , x] = samples[left],
+      [b, , , y] = samples[left + 1];
+    if (y > x)
+      best = Math.min(best, t - a - ((m - meters - x) * (b - a)) / (y - x));
+  }
+  return Number.isFinite(best) ? best : null;
 }
