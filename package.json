@@ -10,10 +10,15 @@
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
+    "@garmin/fitsdk": "^21.223.0",
+    "@netlify/blobs": "^11.1.13",
+    "@types/leaflet": "^1.9.23",
     "idb-keyval": "^6.3.0",
+    "leaflet": "^1.9.4",
     "lucide-react": "^1.91.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

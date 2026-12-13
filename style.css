@@ -420,3 +420,15 @@ select {
     transition: none;
   }
 }
+.gridbox{align-items:start}
+.gridbox section+section,details,.guide,select,.guide button,form button{margin-top:16px}
+summary{cursor:pointer;color:var(--green);padding:12px 0}
+input[type=checkbox]{display:inline-block;width:20px;min-height:auto;height:20px;vertical-align:middle;accent-color:var(--green)}
+.week,.line{display:flex;justify-content:space-between;align-items:center}
+.week input[type=checkbox]{display:block}
+.line{width:100%;border-bottom:1px solid var(--line);padding:8px 0}
+.chosen{color:var(--green);text-decoration:underline}
+.figure{width:100%;height:180px}
+.map{height:320px;isolation:isolate;border-radius:16px}
+.map button,.map a{color:black}
+.gridbox>div{min-width:0}
