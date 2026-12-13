@@ -52,6 +52,11 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
  with p.expect_download() as dl:click('Exporter GPX')
  assert dl.value.path().read_text().count('<trkpt')==2
  click('Profil')
+ p.route('**/api/garmin-status', lambda route: route.fulfill(json={'result':'accepted'}))
+ click('Garmin Connect')
+ click('Vérifier la clé Garmin')
+ p.get_by_text('Garmin a accepté la clé.', exact=True).wait_for()
+ p.get_by_label('Fermer').click()
  with p.expect_download() as dl:click('Sauvegarde chiffrée')
  path=Path(tmp)/'copy.json'
  dl.value.save_as(path)

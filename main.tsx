@@ -58,6 +58,7 @@ import {
 } from "./sport";
 import { Calendar, Stats, Importer } from "./Modules";
 import { Guide } from "./Guide";
+import { GarminAccess } from "./Garmin";
 import { Routes } from "./Routes";
 import { backup, Restore } from "./Backup";
 const empty = {
@@ -424,7 +425,7 @@ function App() {
       </button>
       <button className="secondary" onClick={() => show("Connexions")}>
         <Watch />
-        Garmin Connect · Non connecté
+        Garmin Connect
       </button>
       {sample ? (
         <Restore />
@@ -584,7 +585,7 @@ function App() {
               </section>
               <button className="row muted" onClick={() => show("Connexions")}>
                 <Watch />
-                Garmin Connect · Non connecté
+                Garmin Connect
               </button>
             </>
           ) : page === 1 ? (
@@ -627,10 +628,7 @@ function App() {
         </button>
         <h3>{modal}</h3>
         {modal === "Connexions" ? (
-          <p>
-            Garmin Connect non connecté. Aucune synchronisation disponible avant
-            validation des accès officiels.
-          </p>
+          <GarminAccess locked={sample} offline={offline} />
         ) : modal === "Séance du jour" ? (
           <>
             <p>

@@ -1,11 +1,11 @@
 # Garmin Connect et Forerunner
 
-## Accès officiel
+## Clé API personnelle
 
-1. Se connecter directement sur [Garmin Developer](https://developer.garmin.com/) puis ouvrir [Garmin Connect Developer Program](https://developer.garmin.com/gc-developer-program/overview/). Le réseau de développement a renvoyé HTTP 403. Aucun droit pour particulier ni offre nommée Personal API n’a pu être confirmé.
-2. Vérifier si votre type de compte est éligible. Si une candidature est disponible, décrire l’usage personnel réel et demander les autorisations de lecture des activités, historique et santé, puis celles d’écriture des entraînements si proposées. Ne pas déclarer une entreprise fictive. Si réservé aux partenaires ou payant, rester sur les fichiers.
-3. Après acceptation éventuelle, relever dans la documentation authentifiée les produits activés, les règles de consentement, URL de redirection, notifications, formats, limites et délais d’historique. Communiquer uniquement la référence de la documentation et les autorisations obtenues. Ne jamais fournir de mot de passe, clé, code temporaire ou jeton dans le chat.
-4. Une nouvelle intégration serveur restera nécessaire avant toute saisie de clés. Aucun endpoint, écran de consentement ou transfert automatique n’est simulé. Profil → Garmin Connect donne le statut. Aucune modification du lien Strava existant.
+1. Dans Garmin Connect Web, ouvrir **Paramètres → Clé API personnelle**, puis **En savoir plus sur les clés API personnelles**. Cette option est disponible sur les comptes où Garmin affiche cette rubrique. Consulter la [documentation Garmin de l’API personnelle](https://developer.garmin.com/gc-developer-program/personal/personal-api).
+2. Si une clé a été partagée, la supprimer dans cette rubrique et en créer une nouvelle. Dans Netlify, ouvrir **Project configuration → Environment variables** et créer `GARMIN_API_KEY` avec la nouvelle valeur. Choisir **Functions** pour la portée et **Production** pour le contexte. Éviter les captures qui affichent la clé ou des données personnelles.
+3. Redéployer la production, puis ouvrir et déverrouiller WAi RUN. Dans **Profil → Garmin Connect → Vérifier la clé Garmin**, lancer le test. Le serveur appelle l’opération Garmin **Obtain Token** et renvoie seulement le résultat de la vérification à l’application. La clé et le jeton restent côté serveur.
+4. La récupération des activités reste à brancher selon le [Swagger Garmin](https://developer.garmin.com/gc-developer-program/personal/swagger-docs/). En attendant, importer les fichiers d’activité depuis Garmin Connect Web.
 
 ## Fichiers utilisables aujourd’hui
 

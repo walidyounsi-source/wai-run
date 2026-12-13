@@ -1,4 +1,5 @@
 import { authorized } from "../lib/access.mjs";
+import { checkGarminAccess } from "../lib/garmin.mjs";
 import { store, validReminder } from "../lib/push.mjs";
 export const config = { path: "/api/:action" };
 export default async function handle(req, context) {
@@ -13,6 +14,8 @@ export default async function handle(req, context) {
   const action = context.params.action;
   const body = await req.text();
   if (body.length > 8000) return new Response(null, { status: 413 });
+  if (action === "garmin-status")
+    return checkGarminAccess(process.env.GARMIN_API_KEY);
   const input = JSON.parse(body);
   if (action === "push") {
     if (input.remove) {
