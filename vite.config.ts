@@ -1,1 +1,2 @@
-import tailwind from '@tailwindcss/vite';export default {plugins:[tailwind()]}
+import tailwind from "@tailwindcss/vite";
+export default { plugins: [tailwind()] };

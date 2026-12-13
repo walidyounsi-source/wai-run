@@ -1,1 +1,12 @@
-{"compilerOptions":{"strict":true,"jsx":"react-jsx","target":"ES2022","module":"ESNext","moduleResolution":"bundler","noEmit":true,"allowImportingTsExtensions":true,"skipLibCheck":true}}
+{
+  "compilerOptions": {
+    "strict": true,
+    "jsx": "react-jsx",
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true
+  }
+}

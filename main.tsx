@@ -1,0 +1,666 @@
+/// <reference types="vite/client" />
+import { useState, useEffect, useRef, type FormEvent } from "react";
+import { createRoot } from "react-dom/client";
+import { get, set, del } from "idb-keyval";
+import {
+  Activity,
+  CalendarDays,
+  Map,
+  ChartNoAxesColumn,
+  UserRound,
+  Sun,
+  Moon,
+  ArrowRight,
+  ChevronRight,
+  Clock3,
+  HeartPulse,
+  Flag,
+  Smile,
+  Ellipsis,
+  X,
+  Footprints,
+  Watch,
+  Lock,
+  Plus,
+} from "lucide-react";
+import { derive, open, seal, pace } from "./vault.ts";
+import "./style.css";
+const tabs = [
+  "Aujourd’hui",
+  "Entraînement",
+  "Parcours",
+  "Progression",
+  "Profil",
+];
+const icons = [Activity, CalendarDays, Map, ChartNoAxesColumn, UserRound];
+const date = (d = new Date()) => d.toLocaleDateString("sv-SE");
+function shift(n: number) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return date(d);
+}
+const long = (s: string) =>
+  new Date(s + "T12:00").toLocaleDateString("fr-FR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+const empty = {
+  name: "",
+  race: "",
+  goal: "",
+  target: "",
+  age: "",
+  height: "",
+  weight: "",
+  watch: "",
+  notes: "",
+  feel: {} as Record<string, string>,
+  runs: [] as { day: string; km: number; min: number }[],
+  plan: { day: "", title: "", minutes: 0 },
+};
+const demo = {
+  ...empty,
+  name: "Alex",
+  race: "Semi de Paris",
+  goal: shift(64),
+  target: "115",
+  plan: { day: date(), title: "Endurance fondamentale", minutes: 45 },
+  runs: [2, 4, 6].map((n, i) => ({
+    day: shift(-n),
+    km: [8, 6.4, 10][i],
+    min: [49, 40, 67][i],
+  })),
+};
+const fields = {
+  name: "Prénom",
+  age: "Âge",
+  height: "Taille (cm)",
+  weight: "Poids (kg)",
+  watch: "Montre",
+  race: "Compétition",
+  goal: "Date de course",
+  target: "Objectif (minutes)",
+  notes: "Autres références sportives",
+};
+const feelings = ["En forme", "Fatigue", "Douleur"];
+function App() {
+  const [page, go] = useState(0),
+    [data, update] = useState(demo),
+    [modal, show] = useState(""),
+    [error, fail] = useState(""),
+    [exists, found] = useState<boolean>(),
+    [busy, wait] = useState(false);
+  const [light, toggle] = useState(localStorage.theme === "light"),
+    [offline, off] = useState(!navigator.onLine),
+    [today, tick] = useState(date());
+  const vault = useRef<{
+    key: CryptoKey;
+    salt: Uint8Array<ArrayBuffer>;
+  } | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const sample = !vault.current;
+  function lock() {
+    vault.current = null;
+    update(demo);
+    go(0);
+    show("");
+    fail("");
+  }
+  useEffect(() => {
+    get("user")
+      .then((r) => found(!!r))
+      .catch(() => fail("Stockage local inaccessible"));
+    const refresh = () => {
+      off(!navigator.onLine);
+      tick(date());
+    };
+    const timer = setInterval(refresh, 30000);
+    window.ononline = window.onoffline = refresh;
+    let hidden = 0;
+    document.onvisibilitychange = () => {
+      if (document.hidden) hidden = Date.now();
+      else if (Date.now() - hidden > 300000 && hidden) lock();
+    };
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    fail("");
+    if (modal) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [modal]);
+  function edit(title: string) {
+    show(
+      sample && title !== "Séance du jour"
+        ? exists
+          ? "Déverrouiller"
+          : "Créer mon profil"
+        : title,
+    );
+  }
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const values = Object.fromEntries(new FormData(e.currentTarget)) as Record<
+      string,
+      string
+    >;
+    wait(true);
+    fail("");
+    try {
+      const record = await get("user");
+      const session = vault.current;
+      if (session && (!record || String(session.salt) !== String(record.salt)))
+        throw Error();
+      if (!session) {
+        if (exists === undefined || !!record !== exists) throw Error();
+        const salt = record?.salt ?? crypto.getRandomValues(new Uint8Array(16));
+        const key = await derive(values.password, salt);
+        const next = record
+          ? await open(record, key)
+          : { ...empty, name: values.name.trim() };
+        if (!record) await set("user", await seal(next, key, salt));
+        vault.current = { key, salt };
+        found(true);
+        update(next);
+        go(0);
+      } else if (modal === "Supprimer mon profil") {
+        await del("user");
+        found(false);
+        lock();
+      } else {
+        let next = { ...data };
+        if (modal === "Mes sensations")
+          next.feel = { ...data.feel, [today]: values.feel };
+        else if (modal === "Planifier une séance")
+          next.plan = {
+            day: values.day,
+            title: values.title,
+            minutes: +values.minutes,
+          };
+        else if (modal === "Ajouter une sortie") {
+          const run = { day: values.day, km: +values.km, min: +values.min };
+          if (data.runs.some((r) => JSON.stringify(r) === JSON.stringify(run)))
+            return fail("Sortie déjà enregistrée.");
+          next.runs = [run, ...data.runs].sort((a, b) =>
+            b.day.localeCompare(a.day),
+          );
+        } else next = { ...data, ...values };
+        await set("user", await seal(next, session.key, session.salt));
+        update(next);
+      }
+      show("");
+    } catch {
+      fail("Mot de passe incorrect ou stockage inaccessible.");
+    } finally {
+      wait(false);
+    }
+  }
+  const { plan, runs, race, goal } = data;
+  const feel = data.feel[today],
+    rest = feel && feel !== feelings[0];
+  const days = Array.from({ length: 7 }, (_, i) => shift(i - 6));
+  const distances = days.map((day) =>
+    runs.reduce((sum, r) => sum + (r.day === day ? r.km : 0), 0),
+  );
+  const total = distances.reduce((a, b) => a + b, 0);
+  const title = exists ? "Déverrouiller" : "Créer mon profil";
+  const recovery = rest
+    ? "Récupération recommandée"
+    : feel
+      ? "Ressenti favorable"
+      : sample
+        ? "Conditions favorables"
+        : "Données insuffisantes";
+  const planned = plan.day >= today;
+  const training = (
+    <section className="hero">
+      <div className="tag">
+        <Footprints size={17} />{" "}
+        {planned && plan.day !== today ? long(plan.day) : "Séance du jour"}
+      </div>
+      <h2>{planned ? plan.title : "Journée libre"}</h2>
+      <div className="row">
+        {planned ? (
+          <>
+            <Clock3 />
+            {plan.minutes} min{" "}
+            {sample && (
+              <>
+                <i /> <HeartPulse /> Zone 2
+              </>
+            )}
+          </>
+        ) : (
+          "Aucune séance planifiée"
+        )}
+      </div>
+      <div className="row mt-auto">
+        <button
+          className="primary"
+          onClick={() =>
+            edit(planned ? "Séance du jour" : "Planifier une séance")
+          }
+        >
+          {planned ? "Voir la séance" : "Planifier"} <ArrowRight />
+        </button>
+        {planned && (
+          <button
+            className="round"
+            aria-label="Modifier ou reporter"
+            onClick={() => edit("Planifier une séance")}
+          >
+            <Ellipsis />
+          </button>
+        )}
+      </div>
+    </section>
+  );
+  const history = (
+    <section>
+      <h3>Historique des sorties</h3>
+      {runs.map((r, i) => (
+        <p key={i}>
+          {long(r.day)} · {r.km} km · {r.min} min · {pace(r.km, r.min)} /km
+        </p>
+      ))}
+      <button className="secondary" onClick={() => edit("Ajouter une sortie")}>
+        <Plus />
+        Ajouter une sortie
+      </button>
+    </section>
+  );
+  const chart = (
+    <section>
+      <button
+        className="heading"
+        onClick={() => (page === 3 ? edit("Ajouter une sortie") : go(3))}
+      >
+        Volume de course {page === 3 ? <Plus /> : <ChevronRight />}
+      </button>
+      <div className="row">
+        <strong>
+          {total.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} km
+        </strong>
+        <small>7 derniers jours</small>
+      </div>
+      <div className="bars">
+        {days.map((day, i) => (
+          <div key={day} aria-label={long(day) + " " + distances[i] + " km"}>
+            <b
+              style={{
+                height: 4 + (distances[i] * 66) / Math.max(1, ...distances),
+              }}
+            />
+            {long(day).slice(0, 3)}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+  const profile = (
+    <section>
+      <h3>Profil {sample ? "de démonstration" : data.name}</h3>
+      <p>Français · km · Heure de l’appareil</p>
+      <button
+        className="primary"
+        disabled={exists === undefined}
+        onClick={() => edit("Modifier le profil")}
+      >
+        {sample ? title : "Modifier le profil"} <ArrowRight />
+      </button>
+      <button className="secondary" onClick={() => show("Connexions")}>
+        <Watch />
+        Garmin Connect · Non connecté
+      </button>
+      {!sample && (
+        <>
+          <button className="secondary" onClick={lock}>
+            <Lock />
+            Verrouiller
+          </button>
+          <button
+            className="secondary"
+            onClick={() => show("Supprimer mon profil")}
+          >
+            Supprimer mon profil
+          </button>
+        </>
+      )}
+    </section>
+  );
+  return (
+    <div className={light ? "app light" : "app"}>
+      <header>
+        <div className="wrap row">
+          <div className="logo">
+            <img src="/192.png" width="36" alt="" />
+            WAi <span>RUN</span>
+          </div>
+          <nav>
+            {tabs.map((t, i) => {
+              const Icon = icons[i];
+              return (
+                <button
+                  key={t}
+                  aria-current={page === i ? "page" : undefined}
+                  onClick={() => {
+                    go(i);
+                    scrollTo(0, 0);
+                  }}
+                >
+                  <Icon />
+                  {t}
+                </button>
+              );
+            })}
+          </nav>
+          <button
+            className="ml-auto"
+            aria-label="Changer le thème"
+            onClick={() => {
+              localStorage.theme = light ? "dark" : "light";
+              toggle(!light);
+            }}
+          >
+            {light ? <Moon /> : <Sun />}
+          </button>
+          <button
+            className="avatar"
+            aria-label="Mon profil"
+            onClick={() => go(4)}
+          >
+            {data.name.charAt(0).toUpperCase()}
+          </button>
+        </div>
+      </header>
+      <main className="wrap">
+        {offline && <p>Hors connexion</p>}
+        <div className="intro">
+          <div>
+            <small className="capitalize">{long(today)}</small>
+            <h1>
+              {page ? tabs[page] : "Bonjour, " + data.name}
+              <span>.</span>
+            </h1>
+          </div>
+          {sample && (
+            <button
+              className="badge"
+              onClick={() => edit(title)}
+              disabled={exists === undefined}
+            >
+              Mode démo <ChevronRight size={16} />
+            </button>
+          )}
+        </div>
+        <div className="gridbox">
+          {page === 0 ? (
+            <>
+              {training}
+              <section className="recovery">
+                <h3>
+                  <Activity />
+                  Récupération
+                </h3>
+                <div
+                  className="gauge"
+                  style={
+                    { "--value": sample ? "82%" : "0%" } as React.CSSProperties
+                  }
+                >
+                  {sample ? (
+                    <div>
+                      82<small>/100</small>
+                    </div>
+                  ) : (
+                    <Smile size={40} />
+                  )}
+                </div>
+                <b>{recovery}</b>
+                <button
+                  className="secondary"
+                  onClick={() => edit("Mes sensations")}
+                >
+                  <Smile />
+                  Mes sensations
+                  <ChevronRight className="ml-auto" />
+                </button>
+              </section>
+              {chart}
+              <section className="race">
+                <h3>
+                  <Flag />
+                  Objectif de course
+                </h3>
+                <h4>{race || "Aucun objectif"}</h4>
+                {goal && (
+                  <p>
+                    {long(goal)} ·{" "}
+                    {Math.round(
+                      (Date.parse(goal) - Date.parse(today)) / 86400000,
+                    )}{" "}
+                    jours
+                  </p>
+                )}
+                <button
+                  className="heading"
+                  onClick={() => edit("Modifier le profil")}
+                >
+                  {data.target ? data.target + " min" : "Définir un objectif"}
+                  <ChevronRight />
+                </button>
+              </section>
+              <button className="row muted" onClick={() => show("Connexions")}>
+                <Watch />
+                Garmin Connect · Non connecté
+              </button>
+            </>
+          ) : page === 1 ? (
+            <>
+              {training}
+              {history}
+            </>
+          ) : page === 2 ? (
+            <section>
+              <h3>
+                <Map />
+                Parcours
+              </h3>
+              <p>
+                Cartographie et routage indisponibles. L’import GPX est prévu en
+                phase 2.
+              </p>
+            </section>
+          ) : page === 3 ? (
+            <>
+              {chart}
+              {history}
+            </>
+          ) : (
+            profile
+          )}
+        </div>
+      </main>
+      <dialog
+        ref={dialog}
+        onCancel={(e) => (busy ? e.preventDefault() : show(""))}
+      >
+        <button
+          className="float-right"
+          disabled={busy}
+          aria-label="Fermer"
+          onClick={() => show("")}
+        >
+          <X />
+        </button>
+        <h3>{modal}</h3>
+        {modal === "Connexions" ? (
+          <p>
+            Garmin Connect non connecté. Aucune synchronisation disponible avant
+            validation des accès officiels.
+          </p>
+        ) : modal === "Séance du jour" ? (
+          <>
+            <p>
+              {plan.title} · {plan.minutes} min
+            </p>
+            <p>
+              {sample
+                ? "Exemple fictif · 10 min de marche, 30 min de course facile à une allure permettant de parler, 5 min de retour au calme. Objectif : travailler l’endurance."
+                : rest
+                  ? "Fatigue ou douleur déclarée. Privilégiez le repos."
+                  : "Séance saisie manuellement."}
+            </p>
+            <button
+              className="secondary"
+              onClick={() => edit("Planifier une séance")}
+            >
+              Modifier ou reporter
+            </button>
+          </>
+        ) : (
+          <form onSubmit={submit}>
+            {sample ? (
+              <>
+                <p>
+                  La démo utilise des données fictives. Votre profil sera
+                  chiffré sur cet appareil uniquement. Sans mot de passe ou
+                  après effacement du navigateur, vos données seront perdues.
+                </p>
+                {!exists && (
+                  <label>
+                    Prénom
+                    <input required name="name" maxLength={32} />
+                  </label>
+                )}
+                <label>
+                  Mot de passe (12 caractères minimum)
+                  <input
+                    type="password"
+                    autoComplete={exists ? "current-password" : "new-password"}
+                    required
+                    minLength={12}
+                    name="password"
+                  />
+                </label>
+              </>
+            ) : modal === "Modifier le profil" ? (
+              Object.entries(fields).map(([k, v]) => (
+                <label key={k}>
+                  {v}
+                  <input
+                    name={k}
+                    defaultValue={String(data[k as keyof typeof fields])}
+                    required={k === "name"}
+                    maxLength={120}
+                    type={
+                      k === "goal"
+                        ? "date"
+                        : ["age", "weight", "height", "target"].includes(k)
+                          ? "number"
+                          : "text"
+                    }
+                    min={k === "goal" ? today : 1}
+                    step="any"
+                  />
+                </label>
+              ))
+            ) : modal === "Mes sensations" ? (
+              <>
+                <p>
+                  Ce ressenti ne constitue pas un avis médical. En cas de
+                  douleur persistante, consultez un professionnel.
+                </p>
+                <select
+                  aria-label="Ressenti"
+                  name="feel"
+                  defaultValue={feel || ""}
+                  required
+                >
+                  <option disabled value="">
+                    Choisir
+                  </option>
+                  {feelings.map((f) => (
+                    <option key={f}>{f}</option>
+                  ))}
+                </select>
+              </>
+            ) : modal === "Supprimer mon profil" ? (
+              <p>Effacer définitivement toutes les données locales ?</p>
+            ) : modal === "Planifier une séance" ? (
+              <>
+                <label>
+                  Séance (remplace la précédente)
+                  <input
+                    name="title"
+                    required
+                    maxLength={50}
+                    defaultValue={plan.title}
+                  />
+                </label>
+                <label>
+                  Date
+                  <input
+                    type="date"
+                    name="day"
+                    required
+                    min={today}
+                    defaultValue={planned ? plan.day : today}
+                  />
+                </label>
+                <label>
+                  Minutes
+                  <input
+                    type="number"
+                    required
+                    name="minutes"
+                    min="1"
+                    defaultValue={plan.minutes || 30}
+                  />
+                </label>
+              </>
+            ) : (
+              <>
+                <label>
+                  Date
+                  <input
+                    name="day"
+                    required
+                    type="date"
+                    max={today}
+                    defaultValue={today}
+                  />
+                </label>
+                <label>
+                  Distance (km)
+                  <input
+                    name="km"
+                    type="number"
+                    min=".01"
+                    step=".01"
+                    required
+                  />
+                </label>
+                <label>
+                  Minutes
+                  <input name="min" type="number" min="1" required />
+                </label>
+              </>
+            )}
+            <p role="alert">{error}</p>
+            <button className="primary" disabled={busy}>
+              {sample
+                ? title
+                : modal === "Supprimer mon profil"
+                  ? "Supprimer"
+                  : "Enregistrer"}
+            </button>
+          </form>
+        )}
+      </dialog>
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
+if ("serviceWorker" in navigator && import.meta.env.PROD)
+  navigator.serviceWorker.register("/sw.js");
