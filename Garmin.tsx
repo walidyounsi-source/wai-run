@@ -4,10 +4,15 @@ const accessMessages: Record<string, string> = {
   accepted: "Garmin a accepté la clé.",
   not_configured:
     "Enregistrez GARMIN_API_KEY dans les variables du projet Netlify, puis redéployez.",
+  invalid_format:
+    "La valeur de GARMIN_API_KEY contient un caractère invalide. Recopiez la clé depuis votre gestionnaire de mots de passe, sur une seule ligne.",
   rejected:
-    "Garmin a refusé la clé. Vérifiez sa valeur et son état dans Garmin Connect.",
+    "Garmin a rejeté la demande de jeton. Vérifiez que la clé a été copiée en entier et qu’elle est active dans Garmin Connect.",
+  access_denied: "Garmin a refusé l’accès à son API.",
   rate_limited: "Garmin limite les requêtes. Réessayez dans quelques minutes.",
-  unavailable: "Le service Garmin est momentanément inaccessible.",
+  upstream_error: "L’API Garmin a répondu avec un statut inattendu.",
+  timeout: "Garmin n’a pas répondu dans les 10 secondes.",
+  network_error: "Le serveur WAi RUN n’a pas pu joindre l’API Garmin.",
 };
 
 export function GarminAccess({
@@ -33,8 +38,13 @@ export function GarminAccess({
         setMessage("Rouvrez WAi RUN et saisissez votre code d’accès Netlify.");
         return;
       }
-      const { result } = await response.json();
-      setMessage(accessMessages[result] ?? "La vérification Garmin a échoué.");
+      const { result, garminStatus } = await response.json();
+      const text = accessMessages[result] ?? "La vérification Garmin a échoué.";
+      setMessage(
+        Number.isInteger(garminStatus)
+          ? `${text} (HTTP ${garminStatus})`
+          : text,
+      );
     } catch {
       setMessage("La vérification Garmin est indisponible sur ce déploiement.");
     } finally {

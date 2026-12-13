@@ -56,6 +56,10 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
  click('Garmin Connect')
  click('Vérifier la clé Garmin')
  p.get_by_text('Garmin a accepté la clé.', exact=True).wait_for()
+ p.unroute('**/api/garmin-status')
+ p.route('**/api/garmin-status', lambda route: route.fulfill(status=502, json={'result':'upstream_error','garminStatus':503}))
+ click('Vérifier la clé Garmin')
+ p.get_by_text('L’API Garmin a répondu avec un statut inattendu. (HTTP 503)', exact=True).wait_for()
  p.get_by_label('Fermer').click()
  with p.expect_download() as dl:click('Sauvegarde chiffrée')
  path=Path(tmp)/'copy.json'
