@@ -1,0 +1,2 @@
+# Origine des données
+Les données d’Alex, y compris le score, sont fictives. Un profil privé démarre sans sortie. Les distances, durées et sensations sont déclaratives. Le volume additionne les sept dates locales jusqu’à aujourd’hui inclus. Un doublon manuel exact (date, distance et durée) est refusé, même si deux sorties ont été identiques. Sommeil, VFC, fréquence cardiaque, GPS, charge et estimations Garmin sont absents.

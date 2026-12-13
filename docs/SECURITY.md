@@ -1,0 +1,4 @@
+# Confidentialité
+Un profil par origine et navigateur. Le mot de passe dérive une clé AES-GCM 256 bits par PBKDF2 SHA-256, 600 000 itérations, sel aléatoire de 16 octets. Chaque écriture utilise un nouvel IV de 12 octets. La clé reste en mémoire. Le thème seul est en clair dans localStorage.
+ 
+Utiliser une longue phrase unique, un seul onglet et un appareil verrouillé. Profil → Verrouiller après usage. Rechargement ou retour après cinq minutes en arrière-plan reverrouille le coffre. Profil → Supprimer mon profil efface l’enregistrement après confirmation. Aucune récupération, sauvegarde ou synchronisation. Les écritures concurrentes peuvent s’écraser. Le chiffrement ne protège pas contre un script malveillant pendant la session ni contre les essais hors ligne. Éviter les données sensibles avant audit et sauvegarde. Aucun compte distant ni endpoint applicatif.

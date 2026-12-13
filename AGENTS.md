@@ -1,0 +1,1 @@
+Utiliser le checkout existant. Ne pas publier sans accord. Ne jamais intégrer de données personnelles, de secrets ou de traces GPS réelles. Préserver la séparation démo/coffre. Exécuter npm test, npm run build puis les vérifications de docs/TESTING.md avant livraison. Documenter les sources et les limites des calculs.
