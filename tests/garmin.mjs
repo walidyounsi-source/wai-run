@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import handle from "../netlify/functions/services.mjs";
 import { token } from "../netlify/lib/access.mjs";
+import { listGarminActivities } from "../netlify/lib/garmin.mjs";
 
 test("La vérification Garmin exige une session et garde les identifiants côté serveur", async (t) => {
   const origin = "https://example.org";
@@ -98,4 +99,69 @@ test("La vérification Garmin exige une session et garde les identifiants côté
     if (oldKey === undefined) delete process.env.GARMIN_API_KEY;
     else process.env.GARMIN_API_KEY = oldKey;
   }
+});
+
+test("L’import Garmin ne transmet que les mesures de 30 activités récentes", async (t) => {
+  const testKey = "fixture-key";
+  const testToken = "fixture.access.token";
+  const keyRequests = [];
+  t.mock.method(globalThis, "fetch", async (target, options) => {
+    const url = new URL(target);
+    assert.equal(url.origin, "https://personal.connectapi.garmin.com");
+    keyRequests.push(url.pathname);
+    assert.equal(options.redirect, "manual");
+    if (options.method === "POST") {
+      assert.equal(options.headers.Authorization, "ApiKey " + testKey);
+      return Response.json(
+        { access_token: testToken, token_type: "Bearer" },
+        { status: 201 },
+      );
+    }
+    assert.equal(
+      url.pathname,
+      "/activitylist-service/activities/search/activities",
+    );
+    assert.equal(url.searchParams.get("start"), "0");
+    assert.equal(url.searchParams.get("limit"), "30");
+    assert.equal(options.headers.Authorization, "Bearer " + testToken);
+    return Response.json([
+      {
+        activityId: 123,
+        activityType: { typeKey: "trail_running" },
+        startTimeGMT: "2025-01-02 23:30:00",
+        startTimeLocal: "2025-01-03 00:30:00",
+        duration: 1800,
+        distance: 5120,
+        averageHR: 145,
+        maxHR: 171,
+        elevationGain: 73,
+        ownerFullName: "Synthetic name",
+        startLatitude: 0,
+        startLongitude: 0,
+      },
+      { activityId: 124 },
+    ]);
+  });
+  const response = await listGarminActivities(testKey);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await response.json(), {
+    result: "activities",
+    activities: [
+      {
+        garminId: "123",
+        day: "2025-01-03",
+        start: Date.parse("2025-01-02T23:30:00Z"),
+        sport: "trail_running",
+        km: 5.12,
+        min: 30,
+        hr: 145,
+        maxHr: 171,
+        ascent: 73,
+        source: "Garmin Connect",
+      },
+    ],
+    ignored: 1,
+  });
+  assert.equal(keyRequests.length, 2);
 });

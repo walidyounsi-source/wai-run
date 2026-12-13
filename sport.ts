@@ -7,7 +7,10 @@ export type Run = {
   start?: number;
   sport?: string;
   track?: Point[];
+  trackSegments?: Point[][];
   hr?: number;
+  maxHr?: number;
+  garminId?: string;
   power?: number;
   cadence?: number;
   ascent?: number;
@@ -30,7 +33,12 @@ export function add(day: string, n: number) {
   return local(d);
 }
 export const running = (r: Run) =>
-  !r.sport || /^(running|course|run|trail running)$/i.test(r.sport);
+  !r.sport ||
+  /^(running|course|run|(?:trail|treadmill|track|indoor|virtual)[_ ]running|ultra_run)$/i.test(
+    r.sport,
+  );
+export const phoneRecording = (run: Run) =>
+  run.source === "GPS WAi RUN" || run.source === "Chrono WAi RUN";
 export const duplicate = (a: Run, b: Run) =>
   a.start && b.start
     ? Math.abs(a.start - b.start) < 30000
@@ -38,6 +46,97 @@ export const duplicate = (a: Run, b: Run) =>
       Math.abs(a.km - b.km) < 0.1 &&
       Math.abs(a.min - b.min) < 1;
 export const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+
+export function combinePhoneImport(recorded: Run, imported: Run): Run | null {
+  if (
+    !phoneRecording(recorded) ||
+    !recorded.start ||
+    !imported.start ||
+    !duplicate(recorded, imported) ||
+    !running(imported) ||
+    Math.abs(recorded.min - imported.min) > Math.max(2, recorded.min * 0.2)
+  ) {
+    return null;
+  }
+  return {
+    ...recorded,
+    ...imported,
+    // Keep the phone's trace when there is no usable trace in the imported file.
+    trackSegments:
+      imported.track && imported.track.length >= 2
+        ? undefined
+        : recorded.trackSegments,
+    shoe: recorded.shoe,
+    rpe: recorded.rpe,
+  };
+}
+
+export function mergeGarminActivities(current: Run[], incoming: Run[]) {
+  const runs = [...current];
+  let added = 0;
+  let updated = 0;
+  for (const activity of incoming) {
+    const sameId = runs.findIndex((run) => run.garminId === activity.garminId);
+    const match =
+      sameId >= 0
+        ? sameId
+        : runs.findIndex(
+            (run) =>
+              !run.garminId &&
+              duplicate(run, activity) &&
+              (run.sport === activity.sport ||
+                (running(run) && running(activity)) ||
+                run.sport === "Inconnu"),
+          );
+    if (match < 0) {
+      runs.push(activity);
+      added++;
+      continue;
+    }
+
+    const previous = runs[match];
+    const combined = combinePhoneImport(previous, activity) ?? previous;
+    const enriched = {
+      ...combined,
+      garminId: activity.garminId,
+      hr: combined.hr ?? activity.hr,
+      maxHr: combined.maxHr ?? activity.maxHr,
+      cadence: combined.cadence ?? activity.cadence,
+      power: combined.power ?? activity.power,
+      ascent: combined.ascent ?? activity.ascent,
+    };
+    if (JSON.stringify(previous) !== JSON.stringify(enriched)) {
+      runs[match] = enriched;
+      updated++;
+    }
+  }
+  runs.sort(
+    (a, b) => b.day.localeCompare(a.day) || (b.start ?? 0) - (a.start ?? 0),
+  );
+  return { runs, added, updated };
+}
+
+function averageHeartRate(samples: number[][]) {
+  const measured = samples
+    .map((sample) => sample[1])
+    .filter((bpm) => bpm > 0 && bpm <= 255);
+  return measured.length
+    ? Math.round(sum(measured) / measured.length)
+    : undefined;
+}
+
+export function lastRecordedHeartRate(runs: Run[]) {
+  const recent = [...runs].sort(
+    (a, b) => b.day.localeCompare(a.day) || (b.start ?? 0) - (a.start ?? 0),
+  );
+  for (const run of recent) {
+    const bpm =
+      run.hr && run.hr > 0 && run.hr <= 255
+        ? Math.round(run.hr)
+        : averageHeartRate(run.samples ?? []);
+    if (bpm) return { run, bpm };
+  }
+}
 export function distance(points: Point[]) {
   const rad = Math.PI / 180;
   return sum(
@@ -97,12 +196,15 @@ export function parseXML(xml: string) {
       ]),
   );
   const samples = pts
-    .map((p) => [
-      Date.parse(read(p, tcx ? "Time" : "time")) / 1000,
-      Number(read(p, tcx ? "Value" : "hr")),
-      Number(read(p, tcx ? "Watts" : "power")),
-      Number(read(p, "DistanceMeters") || NaN),
-    ])
+    .map((p) => {
+      const heartRate = tcx ? all(p, "HeartRateBpm")[0] : p;
+      return [
+        Date.parse(read(p, tcx ? "Time" : "time")) / 1000,
+        heartRate ? Number(read(heartRate, tcx ? "Value" : "hr")) : 0,
+        Number(read(p, tcx ? "Watts" : "power")),
+        Number(read(p, "DistanceMeters") || NaN),
+      ];
+    })
     .filter((p) => Number.isFinite(p[0]));
   const laps = all(doc, "Lap").map((l) => [
     +read(l, "DistanceMeters") / 1000,
@@ -112,12 +214,7 @@ export function parseXML(xml: string) {
     samples[0]?.[0] * 1000 || Date.parse(tcx ? read(tcx, "Id") : "");
   return {
     track,
-    hr: samples.some((s) => s[1] > 0)
-      ? Math.round(
-          sum(samples.filter((s) => s[1] > 0).map((s) => s[1])) /
-            samples.filter((s) => s[1] > 0).length,
-        )
-      : undefined,
+    hr: averageHeartRate(samples),
     samples,
     start,
     laps,
@@ -144,6 +241,7 @@ export function fit(buffer: ArrayBuffer) {
     km: Number(s.totalDistance) / 1000,
     min: Number(s.totalTimerTime) / 60,
     hr: s.avgHeartRate,
+    maxHr: s.maxHeartRate,
     power: s.avgPower,
     cadence: s.avgCadence,
     ascent: s.totalAscent,
@@ -241,6 +339,7 @@ export const defaults = {
   injury: "",
   painSince: "",
   painNow: false,
+  lastGarminSync: "",
 };
 export type State = typeof defaults & {
   runs: Run[];

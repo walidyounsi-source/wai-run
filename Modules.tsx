@@ -8,6 +8,7 @@ import {
   coach,
   download,
   duplicate,
+  combinePhoneImport,
   running,
   sum,
   type Run,
@@ -335,30 +336,52 @@ export function Importer({ d, save }: Props) {
           const files = Array.from(e.target.files || []);
           e.target.value = "";
           const runs = [...d.runs];
+          const changes: string[] = [];
           let skip = 0,
-            errors = 0;
+            errors = 0,
+            enriched = 0;
           for (const file of files) {
             try {
               const r = await activity(file);
-              if (runs.some((x) => duplicate(r, x))) skip++;
-              else runs.push(r);
+              const label = `${r.day} · ${r.source} · ${fmt(r.km)} km`;
+              const existing = runs.findIndex((x) => duplicate(r, x));
+              if (existing < 0) {
+                runs.push(r);
+                changes.push(label);
+              } else {
+                const recorded = runs[existing];
+                const combined =
+                  combinePhoneImport(recorded, r) ??
+                  (recorded.source === "Garmin Connect" && r.source === "FIT"
+                    ? {
+                        ...recorded,
+                        ...r,
+                        sport: r.sport === "Inconnu" ? recorded.sport : r.sport,
+                        hr: r.hr ?? recorded.hr,
+                        maxHr: r.maxHr ?? recorded.maxHr,
+                        shoe: recorded.shoe,
+                        rpe: recorded.rpe,
+                      }
+                    : null);
+                if (combined) {
+                  runs[existing] = combined;
+                  enriched++;
+                  changes.push(
+                    `${label} · met à jour le run enregistré sur WAi RUN`,
+                  );
+                } else skip++;
+              }
             } catch {
               errors++;
             }
           }
           if (
-            runs.length > d.runs.length &&
-            !confirm(
-              runs
-                .slice(d.runs.length)
-                .map(
-                  (r) => r.day + " · " + r.source + " · " + fmt(r.km) + " km",
-                )
-                .join("\n") + "\nConfirmer cet import ?",
-            )
+            changes.length &&
+            !confirm(changes.join("\n") + "\nConfirmer cet import ?")
           )
             return;
           if (
+            changes.length &&
             !(await save({
               runs: runs.sort((a, b) => b.day.localeCompare(a.day)),
             }))
@@ -371,7 +394,8 @@ export function Importer({ d, save }: Props) {
               skip +
               " doublon(s), " +
               errors +
-              " invalide(s).",
+              " invalide(s)." +
+              (enriched ? ` ${enriched} run(s) mis à jour.` : ""),
           );
         }}
       />

@@ -23,6 +23,8 @@ import {
   Watch,
   Lock,
   Plus,
+  Timer,
+  Play,
 } from "lucide-react";
 import { derive, open, seal, pace } from "./vault.ts";
 import "./style.css";
@@ -51,6 +53,9 @@ import {
   defaults,
   coach,
   duplicate,
+  lastRecordedHeartRate,
+  mergeGarminActivities,
+  phoneRecording,
   running,
   type Run,
   type State,
@@ -59,6 +64,7 @@ import {
 import { Calendar, Stats, Importer } from "./Modules";
 import { Guide } from "./Guide";
 import { GarminAccess } from "./Garmin";
+import { RunRecorder } from "./RunRecorder";
 import { Routes } from "./Routes";
 import { backup, Restore } from "./Backup";
 const empty = {
@@ -103,6 +109,7 @@ const fields = {
 const feelings = ["En forme", "Fatigue", "Douleur"];
 function App() {
   const [notice, notify] = useState("");
+  const [pendingRun, setPendingRun] = useState(false);
   const [page, go] = useState(0),
     [data, update] = useState(demo),
     [modal, show] = useState(""),
@@ -125,6 +132,15 @@ function App() {
     go(0);
     show("");
     fail("");
+    setPendingRun(false);
+  }
+
+  function closeModal() {
+    if (busy) return;
+    if (pendingRun && !confirm("Quitter le chronomètre et abandonner ce run ?"))
+      return;
+    setPendingRun(false);
+    show("");
   }
   useEffect(() => {
     get("user")
@@ -295,6 +311,8 @@ function App() {
     feedback: () => edit("Mes sensations"),
   };
   const { runs, race, goal } = data;
+  const heart = sample ? undefined : lastRecordedHeartRate(runs);
+  const restingBpm = Number(data.checks[today]?.[4]);
   const plan: Slot = sample ? data.plan : coach(data, today, 1)[0];
 
   const feel = data.feel[today],
@@ -374,8 +392,12 @@ function App() {
       {!sample && <Importer {...props} />}
       {runs.map((r, i) => (
         <p key={i}>
-          {long(r.day)} · {r.sport} {+r.km.toFixed(2)} km · {+r.min.toFixed(2)}{" "}
-          min · {r.km ? pace(r.km, r.min) + " /km" : "—"}
+          {long(r.day)} · {r.sport} ·{" "}
+          {r.km || !phoneRecording(r)
+            ? `${+r.km.toFixed(2)} km`
+            : "Distance non mesurée"}{" "}
+          · {+r.min.toFixed(2)} min · {r.km ? pace(r.km, r.min) + " /km" : "—"}
+          {r.hr ? ` · ${r.hr} bpm` : ""}
         </p>
       ))}
       <button className="secondary" onClick={() => edit("Ajouter une sortie")}>
@@ -523,6 +545,23 @@ function App() {
             </button>
           )}
         </div>
+        {(page === 0 || page === 1) && (
+          <div className="run-actions dashboard-actions">
+            <button
+              className="primary"
+              onClick={() => edit("Run libre")}
+              disabled={exists === undefined}
+            >
+              <Timer /> Démarrer un run
+            </button>
+            <button
+              className="secondary"
+              onClick={() => show("Coaching et exercices")}
+            >
+              <Play /> Coaching et exercices
+            </button>
+          </div>
+        )}
         <div className="gridbox">
           {page === 0 ? (
             <>
@@ -557,6 +596,52 @@ function App() {
                   <Smile />
                   Mes sensations
                   <ChevronRight className="ml-auto" />
+                </button>
+              </section>
+              <section className="vitals">
+                <h3>
+                  <HeartPulse /> Fréquence cardiaque
+                </h3>
+                <div className="run-stats">
+                  <div>
+                    <small>Moyenne en activité</small>
+                    <strong>{heart ? `${heart.bpm} bpm` : "—"}</strong>
+                    <small>
+                      {heart &&
+                        `${long(heart.run.day)} · ${heart.run.source ?? "Activité enregistrée"}`}
+                    </small>
+                    {heart?.run.maxHr && (
+                      <small>Maximum · {Math.round(heart.run.maxHr)} bpm</small>
+                    )}
+                  </div>
+                  <div>
+                    <small>Repos · Aujourd’hui</small>
+                    <strong>
+                      {restingBpm > 0 ? `${restingBpm} bpm` : "—"}
+                    </strong>
+                    {restingBpm > 0 && <small>Saisie personnelle</small>}
+                  </div>
+                </div>
+                {!heart && (
+                  <p>
+                    Synchronisez Garmin ou importez une activité avec des
+                    mesures cardiaques.
+                  </p>
+                )}
+                <button
+                  className="secondary"
+                  onClick={() => show("Connexions")}
+                >
+                  <Watch /> Importer depuis Garmin
+                </button>
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    go(3);
+                    scrollTo(0, 0);
+                  }}
+                >
+                  Voir les activités et l’import <ChevronRight />
                 </button>
               </section>
               {chart}
@@ -616,19 +701,84 @@ function App() {
       </main>
       <dialog
         ref={dialog}
-        onCancel={(e) => (busy ? e.preventDefault() : show(""))}
+        onCancel={(e) => {
+          e.preventDefault();
+          closeModal();
+        }}
       >
         <button
           className="float-right"
           disabled={busy}
           aria-label="Fermer"
-          onClick={() => show("")}
+          onClick={closeModal}
         >
           <X />
         </button>
         <h3>{modal}</h3>
         {modal === "Connexions" ? (
-          <GarminAccess locked={sample} offline={offline} />
+          <GarminAccess
+            locked={sample}
+            offline={offline}
+            lastSync={data.lastGarminSync}
+            importActivities={async (activities) => {
+              const {
+                runs: merged,
+                added,
+                updated,
+              } = mergeGarminActivities(runs, activities);
+              const saved = await save({
+                runs: merged,
+                lastGarminSync: new Date().toISOString(),
+              });
+              if (!saved)
+                return "Les activités n’ont pas pu être enregistrées.";
+              if (!activities.length)
+                return "Garmin n’a renvoyé aucune activité récente.";
+              return `${added} ajoutée(s), ${updated} mise(s) à jour, ${activities.length - added - updated} déjà enregistrée(s).`;
+            }}
+          />
+        ) : modal === "Run libre" ? (
+          <>
+            {data.painNow && (
+              <p>
+                Vous avez signalé une douleur. Votre plan recommande le repos.
+              </p>
+            )}
+            <RunRecorder
+              onStart={() => setPendingRun(true)}
+              saveRun={async (run) => {
+                if (runs.some((existing) => existing.start === run.start))
+                  return false;
+                const recorded = await save({
+                  runs: [run, ...runs].sort((a, b) =>
+                    b.day.localeCompare(a.day),
+                  ),
+                });
+                if (recorded) {
+                  setPendingRun(false);
+                  show("");
+                  go(3);
+                  scrollTo(0, 0);
+                }
+                return recorded;
+              }}
+            />
+          </>
+        ) : modal === "Coaching et exercices" ? (
+          <>
+            {!sample && (
+              <p>
+                {plan.title} · {plan.why}
+              </p>
+            )}
+            <Guide
+              slot={plan}
+              library
+              feedback={props.feedback}
+              restricted={sample || data.returning || !plan.minutes}
+              returning={data.returning}
+            />
+          </>
         ) : modal === "Séance du jour" ? (
           <>
             <p>

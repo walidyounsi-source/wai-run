@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { Run } from "./sport";
 
 const accessMessages: Record<string, string> = {
   accepted: "Garmin a accepté la clé.",
@@ -13,32 +14,61 @@ const accessMessages: Record<string, string> = {
   upstream_error: "L’API Garmin a répondu avec un statut inattendu.",
   timeout: "Garmin n’a pas répondu dans les 10 secondes.",
   network_error: "Le serveur WAi RUN n’a pas pu joindre l’API Garmin.",
+  token_format:
+    "Garmin a accepté la clé, mais le format du jeton reçu est inconnu.",
+  activities_denied:
+    "Garmin a refusé la lecture des activités avec le jeton reçu.",
+  activities_format:
+    "Garmin a répondu dans un format d’activités que WAi RUN ne reconnaît pas.",
 };
 
 export function GarminAccess({
   locked,
   offline,
+  lastSync,
+  importActivities,
 }: {
   locked: boolean;
   offline: boolean;
+  lastSync: string;
+  importActivities: (activities: Run[]) => Promise<string>;
 }) {
   const [message, setMessage] = useState("");
-  const [checking, setChecking] = useState(false);
+  const [job, setJob] = useState<"status" | "activities">();
+  const pending = useRef<AbortController | null>(null);
 
-  async function checkAccess() {
-    setChecking(true);
+  useEffect(() => () => pending.current?.abort(), []);
+
+  async function request(action: "status" | "activities") {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setJob(action);
     setMessage("");
     try {
-      const response = await fetch("/api/garmin-status", {
+      const response = await fetch("/api/garmin-" + action, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: "{}",
+        signal: controller.signal,
       });
       if (response.status === 401 || response.status === 403) {
         setMessage("Rouvrez WAi RUN et saisissez votre code d’accès Netlify.");
         return;
       }
-      const { result, garminStatus } = await response.json();
+      const { result, garminStatus, activities, ignored } =
+        await response.json();
+      if (controller.signal.aborted) return;
+      if (result === "activities" && Array.isArray(activities)) {
+        const summary = await importActivities(activities);
+        if (!controller.signal.aborted) {
+          setMessage(
+            summary +
+              (ignored ? ` ${ignored} résumé(s) Garmin ignoré(s).` : ""),
+          );
+        }
+        return;
+      }
       const text = accessMessages[result] ?? "La vérification Garmin a échoué.";
       setMessage(
         Number.isInteger(garminStatus)
@@ -46,26 +76,42 @@ export function GarminAccess({
           : text,
       );
     } catch {
-      setMessage("La vérification Garmin est indisponible sur ce déploiement.");
+      if (!controller.signal.aborted)
+        setMessage("La connexion Garmin est indisponible sur ce déploiement.");
     } finally {
-      setChecking(false);
+      pending.current = null;
+      if (!controller.signal.aborted) setJob(undefined);
     }
   }
 
   return (
     <>
       <p>
-        Vérifiez votre clé Garmin Connect. La synchronisation des activités est
-        en préparation.
+        Récupérez jusqu’à 30 activités récentes de votre compte Garmin Connect.
       </p>
+      {lastSync && (
+        <p>
+          Dernière synchronisation ·{" "}
+          {new Date(lastSync).toLocaleString("fr-FR")}
+        </p>
+      )}
       {locked && <p>Déverrouillez votre profil pour lancer la vérification.</p>}
       {offline && <p>Connectez-vous à Internet pour vérifier la clé.</p>}
       <button
-        className="secondary"
-        disabled={locked || offline || checking}
-        onClick={checkAccess}
+        className="primary"
+        disabled={locked || offline || !!job}
+        onClick={() => request("activities")}
       >
-        {checking ? "Vérification en cours…" : "Vérifier la clé Garmin"}
+        {job === "activities"
+          ? "Synchronisation…"
+          : "Synchroniser les activités"}
+      </button>
+      <button
+        className="secondary"
+        disabled={locked || offline || !!job}
+        onClick={() => request("status")}
+      >
+        {job === "status" ? "Vérification en cours…" : "Vérifier la clé Garmin"}
       </button>
       {message && <p role="status">{message}</p>}
     </>

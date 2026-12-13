@@ -1,6 +1,6 @@
 # Origine et qualité
 
-Alex et son score sont fictifs, isolés du profil. Les références du profil, sensations et sorties manuelles sont déclaratives. Les champs absents ne sont pas une mesure de zéro. Aucun accès automatique à Garmin. Sommeil et VFC sont saisis, VO₂max conservée à titre informatif.
+Alex et son score sont fictifs, isolés du profil. Les références du profil, sensations et sorties manuelles sont déclaratives. Les champs absents ne sont pas une mesure de zéro. La synchronisation à la demande lit jusqu’à 30 résumés Garmin récents. Le tableau de bord identifie la source et la date de la dernière mesure de fréquence cardiaque disponible. La fréquence au repos du jour, le sommeil et la VFC sont saisis manuellement.
 
 FIT utilise la session et ses enregistrements (temps actif, distance, FC, puissance, cadence native, dénivelé, traces et tours selon le fichier). GPX utilise le temps écoulé et la distance géométrique estimée. TCX utilise les totaux de tours si présents. Seuls les formats structurés compatibles sont lus. Une activité par fichier, 16 Mo maximum. Les originaux ne sont pas archivés. Conserver ses fichiers. Les imports volumineux peuvent dépasser le stockage de l’iPhone.
 

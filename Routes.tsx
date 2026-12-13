@@ -7,6 +7,7 @@ export function Routes({ d, save }: Props) {
   const node = useRef<HTMLDivElement>(null),
     map = useRef<L.Map | null>(null);
   const [points, set] = useState<Point[]>([]),
+    [recordedTrace, viewTrace] = useState<Point[][]>(),
     [online, enable] = useState(false),
     [name, title] = useState(""),
     [msg, notify] = useState(""),
@@ -15,7 +16,6 @@ export function Routes({ d, save }: Props) {
     if (!node.current) return;
     const m = L.map(node.current).setView([48.86, 2.35], 12);
     map.current = m;
-    m.on("click", (e) => set((p) => [...p, [e.latlng.lat, e.latlng.lng]]));
     return () => {
       m.remove();
     };
@@ -35,11 +35,24 @@ export function Routes({ d, save }: Props) {
     };
   }, [online]);
   useEffect(() => {
+    if (recordedTrace) return;
+    const m = map.current!;
+    const addPoint = (event: L.LeafletMouseEvent) =>
+      set((current) => [...current, [event.latlng.lat, event.latlng.lng]]);
+    m.on("click", addPoint);
+    return () => {
+      m.off("click", addPoint);
+    };
+  }, [recordedTrace]);
+  useEffect(() => {
+    const segments = recordedTrace ?? [points];
     const line = L.polyline(
-      points.map(([a, b]) => [a, b]),
+      segments.map((segment) =>
+        segment.map(([a, b]) => [a, b] as L.LatLngTuple),
+      ),
       { color: "#487900", weight: 5 },
     ).addTo(map.current!);
-    if (points.length)
+    if (line.getBounds().isValid())
       map.current!.fitBounds(line.getBounds(), {
         padding: [16, 16],
         maxZoom: 16,
@@ -47,7 +60,7 @@ export function Routes({ d, save }: Props) {
     return () => {
       line.remove();
     };
-  }, [points]);
+  }, [points, recordedTrace]);
   async function api(action: string, body: object) {
     notify("");
     try {
@@ -99,80 +112,113 @@ export function Routes({ d, save }: Props) {
           OpenRouteService (zones, adresse ou points transmis).
         </label>
         <div ref={node} className="map" />
-        <p>
-          {points.length} points · {distance(points).toFixed(2)} km estimés · D+{" "}
-          {up == null || !points.length
-            ? "indisponible"
-            : Math.round(up) + " m estimés"}
-        </p>
-        <div className="row">
-          <button
-            onClick={() =>
-              navigator.geolocation?.getCurrentPosition(
-                (p) => set([[p.coords.latitude, p.coords.longitude]]),
-                () => notify("Localisation refusée"),
-              )
-            }
-          >
-            Ma position
-          </button>
-          <button onClick={() => set((p) => p.slice(0, -1))}>Annuler</button>
-          <button onClick={() => set([])}>Effacer</button>
-        </div>
-        {online && (
+        {recordedTrace ? (
           <>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                api("search", {
-                  text: new FormData(e.currentTarget).get("address"),
-                });
-              }}
-            >
-              <input required name="address" placeholder="Adresse" />
-              <button>Rechercher et remplacer le départ</button>
-            </form>
-            <label>
-              Distance de boucle (km)
-              <input
-                type="number"
-                value={km}
-                min="1"
-                max="50"
-                onChange={(e) => target(+e.target.value)}
-              />
-            </label>
-            <button
-              disabled={!points.length || km < 1 || km > 50}
-              onClick={() =>
-                api("route", {
-                  coordinates: [[points[0][1], points[0][0]]],
-                  options: {
-                    round_trip: {
-                      length: km * 1000,
-                      points: 4,
-                      seed: Math.floor(Math.random() * 100),
-                    },
-                  },
-                })
-              }
-            >
-              Calculer une boucle piétonne
+            <p>
+              Trace du run ·{" "}
+              {recordedTrace
+                .reduce((km, segment) => km + distance(segment), 0)
+                .toFixed(2)}{" "}
+              km estimés
+            </p>
+            <button className="secondary" onClick={() => viewTrace(undefined)}>
+              Revenir au tracé manuel
             </button>
-            <button
-              disabled={points.length < 2 || points.length > 30}
-              onClick={() =>
-                api("route", { coordinates: points.map(([a, b]) => [b, a]) })
-              }
-            >
-              Relier par des chemins (2 à 30 points)
-            </button>
+          </>
+        ) : (
+          <>
+            <p>
+              {points.length} points · {distance(points).toFixed(2)} km estimés
+              · D+{" "}
+              {up == null || !points.length
+                ? "indisponible"
+                : Math.round(up) + " m estimés"}
+            </p>
+            <div className="row">
+              <button
+                onClick={() =>
+                  navigator.geolocation?.getCurrentPosition(
+                    (p) => set([[p.coords.latitude, p.coords.longitude]]),
+                    () => notify("Localisation refusée"),
+                  )
+                }
+              >
+                Ma position
+              </button>
+              <button onClick={() => set((p) => p.slice(0, -1))}>
+                Annuler
+              </button>
+              <button onClick={() => set([])}>Effacer</button>
+            </div>
+            {online && (
+              <>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    api("search", {
+                      text: new FormData(e.currentTarget).get("address"),
+                    });
+                  }}
+                >
+                  <input required name="address" placeholder="Adresse" />
+                  <button>Rechercher et remplacer le départ</button>
+                </form>
+                <label>
+                  Distance de boucle (km)
+                  <input
+                    type="number"
+                    value={km}
+                    min="1"
+                    max="50"
+                    onChange={(e) => target(+e.target.value)}
+                  />
+                </label>
+                <button
+                  disabled={!points.length || km < 1 || km > 50}
+                  onClick={() =>
+                    api("route", {
+                      coordinates: [[points[0][1], points[0][0]]],
+                      options: {
+                        round_trip: {
+                          length: km * 1000,
+                          points: 4,
+                          seed: Math.floor(Math.random() * 100),
+                        },
+                      },
+                    })
+                  }
+                >
+                  Calculer une boucle piétonne
+                </button>
+                <button
+                  disabled={points.length < 2 || points.length > 30}
+                  onClick={() =>
+                    api("route", {
+                      coordinates: points.map(([a, b]) => [b, a]),
+                    })
+                  }
+                >
+                  Relier par des chemins (2 à 30 points)
+                </button>
+              </>
+            )}
           </>
         )}
         <p role="status">{msg}</p>
       </section>
       <section>
         <h3>Mes parcours</h3>
+        {d.runs
+          .filter((run) => run.trackSegments?.length)
+          .map((run, index) => (
+            <button
+              className="line"
+              key={run.start ?? index}
+              onClick={() => viewTrace(run.trackSegments)}
+            >
+              Voir le run du {run.day} · {run.km.toFixed(2)} km
+            </button>
+          ))}
         <label>
           Importer GPX
           <input
@@ -184,6 +230,7 @@ export function Routes({ d, save }: Props) {
                 if (file.size > 16000000) throw Error();
                 const p = parseXML(await file.text()).track;
                 if (p.length < 2) throw Error();
+                viewTrace(undefined);
                 set(p);
                 title(file.name);
               } catch {
@@ -199,13 +246,13 @@ export function Routes({ d, save }: Props) {
         />
         <button
           className="primary"
-          disabled={!name.trim() || points.length < 2}
+          disabled={!!recordedTrace || !name.trim() || points.length < 2}
           onClick={() => save({ routes: [...d.routes, { name, points }] })}
         >
           Enregistrer le tracé
         </button>
         <button
-          disabled={points.length < 2}
+          disabled={!!recordedTrace || points.length < 2}
           onClick={() =>
             download(
               "wai.gpx",
@@ -232,6 +279,7 @@ export function Routes({ d, save }: Props) {
           <div className="line" key={i}>
             <button
               onClick={() => {
+                viewTrace(undefined);
                 set(r.points);
                 title(r.name);
               }}

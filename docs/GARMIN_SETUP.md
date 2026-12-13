@@ -5,7 +5,10 @@
 1. Dans Garmin Connect Web, ouvrir **Paramètres → Clé API personnelle**, puis **En savoir plus sur les clés API personnelles**. Cette option est disponible sur les comptes où Garmin affiche cette rubrique. Consulter la [documentation Garmin de l’API personnelle](https://developer.garmin.com/gc-developer-program/personal/personal-api).
 2. Si une clé a été partagée, la supprimer dans cette rubrique et en créer une nouvelle. Dans Netlify, ouvrir **Project configuration → Environment variables** et créer `GARMIN_API_KEY` avec la nouvelle valeur. Choisir **Functions** pour la portée et **Production** pour le contexte. Éviter les captures qui affichent la clé ou des données personnelles.
 3. Redéployer la production, puis ouvrir et déverrouiller WAi RUN. Dans **Profil → Garmin Connect → Vérifier la clé Garmin**, lancer le test. Le serveur appelle l’opération Garmin **Obtain Token** et renvoie seulement le résultat de la vérification à l’application. La clé et le jeton restent côté serveur.
-4. La récupération des activités reste à brancher selon le [Swagger Garmin](https://developer.garmin.com/gc-developer-program/personal/swagger-docs/). En attendant, importer les fichiers d’activité depuis Garmin Connect Web.
+4. Choisir **Synchroniser les activités** dans la même fenêtre. WAi RUN demande jusqu’à 30 activités récentes à l’API personnelle et enregistre leurs résumés dans le coffre. Leur fréquence cardiaque moyenne et maximale s’affiche dans **Aujourd’hui** quand elle est fournie. La première synchronisation réelle doit être vérifiée sur le déploiement Netlify. [Swagger Garmin](https://developer.garmin.com/gc-developer-program/personal/swagger-docs/)
+5. Si Garmin signale un format de jeton inconnu ou refuse la lecture des activités, transmettre uniquement le message et le code HTTP. Le connecteur utilise un jeton Bearer côté serveur. Les appels ne récupèrent ni les commentaires, ni les traces GPS détaillées, ni les mesures cardiaques en direct.
+
+Le serveur `.com` utilise le compte Garmin Connect. Le modèle ou le vendeur de la montre ne détermine pas à lui seul la région du compte. Vérifier d’abord que les sorties de la montre apparaissent dans Garmin Connect Web.
 
 ## Fichiers utilisables aujourd’hui
 

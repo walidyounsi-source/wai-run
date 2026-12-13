@@ -3,7 +3,7 @@
 | Domaine | Disponible dans le code | Limites et validation restante |
 |---|---|---|
 | Fondations | Cinq onglets, thèmes, PWA, coffre, sauvegarde et restauration | Hébergement et appareil physique à vérifier. Pas de réplication distante du coffre |
-| Activités | FIT via SDK officiel, GPX, TCX, sélection multiple et contrôle des doublons | Pas d’API Garmin ou Strava, de synchronisation automatique, d’archives ZIP ni de FIT multisession |
+| Activités | Synchronisation Garmin à la demande, imports FIT, GPX et TCX, chrono et GPS au premier plan | Chaîne Garmin réelle à valider sur Netlify. Pas de synchronisation planifiée, de données cardiaques en direct, d’archives ZIP ni de FIT multisession |
 | Coach | Programme quotidien déterministe, plafond, repos, questionnaire, jours disponibles, réservations, historique, journal | Pas de validation médicale ou d’analyse sémantique des notes. Pas de plans spécialisés complets par distance, de calibration automatique des allures ni d’adaptation VO₂max |
 | Séance | Chronomètre, étapes, alerte sonore, voix si disponible, FIT chronométré à cible ouverte et ICS | Pas de transfert automatique, validation montre, guide arrière-plan ou entraînement FIT à cibles complexes |
 | Carte | Traces, bibliothèque locale, GPX, distance, D+, interface de routage optionnelle | Vérifier OpenRouteService et tuiles. Navigation et sélection automatique selon terrain à développer |

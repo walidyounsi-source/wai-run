@@ -285,7 +285,11 @@ export function Guide({
   });
   const step = steps[index],
     active = elapsed > 0 || running;
-  const move = active ? moves.findIndex((m) => m[0] === step?.label) : selected;
+  const move = active
+    ? moves.findIndex((m) => m[0] === step?.label)
+    : selected < 0
+      ? ids[0]
+      : selected;
   useEffect(() => {
     if (!running) return;
     const start = Date.now() - elapsed * 1000;
@@ -418,17 +422,20 @@ export function Guide({
         </>
       )}
       {!active && library && (
-        <select
-          aria-label="Bibliothèque"
-          value={selected}
-          onChange={(e) => select(+e.target.value)}
-        >
-          {moves.map(([name], i) => (
-            <option key={name} value={i}>
-              {name}
-            </option>
-          ))}
-        </select>
+        <label>
+          Choisir un exercice
+          <select
+            aria-label="Bibliothèque"
+            value={move}
+            onChange={(e) => select(+e.target.value)}
+          >
+            {moves.map(([name], i) => (
+              <option key={name} value={i}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
       {move >= 0 && (active || library) && (
         <>
